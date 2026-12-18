@@ -1,0 +1,377 @@
+#+TITLE: Subtle Native Core for SupCT and SupSPECT
+#+DATE: 2026-12-11
+
+This document applies the "SupCT Next" design to both SupCT and SupSPECT.
+"SupCT Next" proposes a headless appliance with a native Rust runtime, a crash-safe streaming pipeline, profile-based post-processing, and layered model protection.
+The idea carries over to both products as one shared Native Core with two pipeline shapes, not as one design copied twice.
+General engineering practices for DICOM inference pipelines are in [[file:bestPractices.org][bestPractices.org]] and are not repeated here.
+
+* Decisions
+
+** Mix is the weight of the input
+
+Both products define Mix with one formula:
+
+#+begin_example
+out = pred · (1 − mix) + low · mix
+#+end_example
+
+Here ~pred~ is the enhanced image, ~low~ is the input image, and ~mix~ is a value in [0, 1].
+A ~mix~ of 0 returns the pure enhanced image, and a ~mix~ of 1 returns the input unchanged.
+SupSPECT already uses this definition in ~src/pipeline.rs~, so it needs no change.
+"SupCT Next" uses ~alpha~ as the weight of the enhanced image, so a SupCT value of ~alpha = 0.8~ becomes ~mix = 0.2~.
+Profiles, the CLI, logs and DICOM output descriptions use the name ~mix~ and never ~alpha~, so no profile can carry the opposite meaning.
+
+* Shared Native Core
+
+Both products reuse these parts unchanged:
+
+- Headless appliance form: no display, a clinical network port, a fixed-IP service port, Netplan network setup through a minimal TUI, and one CLI.
+  Name the CLI neutrally, for example ~subtlectl~, because it serves both products.
+- Crash-safe job queue: SQLite WAL, the reliability state machine from "SupCT Next", and a C-STORE response only after the input is saved.
+- DICOM receive, send and routing, with per-destination retries and C-ECHO checks.
+- Profile engine: profile selection from DICOM metadata, signed profiles, and locking the model and profile versions when a series starts.
+- Security: TPM, envelope encryption of models, signed licenses, signed upgrades, and controlled SSH.
+- Permission levels for hospital engineers, technical support and R&D.
+- Fail-safe rule: an unrecognized protocol is never enhanced, and originals still reach PACS.
+
+* Inference runtime
+
+This section covers how both products run models across different hardware and how they make inference fast.
+General GPU resource limits, such as the bounded worker pool and OOM handling, are in [[file:bestPractices.org][bestPractices.org]].
+
+** Backends and selection
+
+The core puts inference behind a trait, with one backend for each runtime: candle, ONNX Runtime and, if needed, TensorRT through a C ABI.
+With ONNX Runtime, the TensorRT, CUDA and CPU execution providers run the same ONNX model, so one backend covers most hardware.
+
+At startup the core reads the driver version, the GPU compute capability and the free GPU memory.
+It then tries, in order:
+
+1. A cached TensorRT engine that matches this machine.
+2. A newly built TensorRT engine, as described in [[*Engines built and validated on site][Engines built and validated on site]].
+3. The CUDA execution provider.
+4. The CPU, or a clear failure of the job if the product declares the CPU too slow.
+
+The core logs which backend it chose and why, and records it with each job.
+
+** Only the driver comes from the host
+
+The package ships the CUDA runtime, cuBLAS, cuDNN, TensorRT and ONNX Runtime libraries in its own directory, found through an ~$ORIGIN~ rpath.
+The host then needs only an NVIDIA driver at or above the minimum for the bundled CUDA major version, because of CUDA minor-version compatibility.
+For example, a package built with any CUDA 12.x runs on any driver from 525 on.
+
+The binary loads the GPU libraries at run time instead of linking them, through the ~load-dynamic~ feature of ~ort~ and the dynamic loading of ~cudarc~ under candle.
+The service therefore starts, answers C-ECHO and reports the problem when a machine has no GPU or a broken driver.
+
+If two CUDA major versions must be supported at the same time, the release ships one library bundle per major version and the installer picks one from the detected driver.
+
+Own CUDA kernels, including those of candle, are compiled as a fatbin with native code for every supported GPU generation, for example sm_75, sm_80, sm_86, sm_89, sm_90 and sm_120.
+The fatbin also carries PTX for the newest generation, so the driver can compile it for a future GPU.
+
+** Engines built and validated on site
+
+A TensorRT engine only runs on the GPU architecture and TensorRT version it was built for, so a release ships the ONNX model, pinned by its hash, and not engines.
+The appliance builds the engine on first start or at install.
+It caches the engine under a key made of the model hash, the GPU name and compute capability, the TensorRT version, the driver version and the precision.
+Any change in the key, such as a GPU swap or a driver upgrade, triggers a rebuild.
+The release also ships a TensorRT timing cache, which makes builds faster and kernel choices more repeatable.
+
+Where a build on site is not possible, TensorRT 8.6 and later offer two portable engine modes at some cost in speed:
+
+- Hardware compatibility (~AMPERE_PLUS~): one engine runs on Ampere and every later GPU.
+- Version compatibility: the engine keeps working with later TensorRT versions of the same major version, when the lean runtime ships with it.
+
+An engine built on site can choose different kernels than the engine that was tested, so its output can differ slightly.
+After each build the core runs the bundled golden cases, compares the output with the reference within the stated tolerances, and enables the engine only if it passes.
+The result goes into the audit log and the diagnostic bundle.
+This check is the per-site evidence that the configuration works, and it uses the same tolerances as the golden-data tests in [[*AI model lifecycle][AI model lifecycle]].
+
+** Warm-up
+
+The first inference on a new process is slow, because CUDA creates its context, loads modules lazily, deserializes the engine and picks kernels on first use.
+No patient job should pay that cost.
+
+- Inference runs in a resident worker process that keeps the model loaded between jobs.
+- At startup the worker loads the model, creates its execution contexts and buffers, and runs a few dummy inferences at every input shape it serves.
+- The service reports ready only after warm-up, but keeps receiving and queuing DICOM during warm-up, so nothing is lost.
+- The worker warms up again after an engine rebuild, a GPU reset or a worker restart.
+- The appliance enables GPU persistence mode, so the driver stays loaded when no process uses the GPU.
+- Warm-up time is a logged metric, and the core alerts when it grows.
+
+** Speed
+
+Each technique below must keep the output within the golden-data tolerances.
+A change of precision or of the model itself is a design change that needs verification before release, as [[*AI model lifecycle][AI model lifecycle]] describes.
+
+Precision and shapes:
+
+- Run FP16 where the golden cases pass, and FP32 elsewhere.
+  Use INT8 only with calibration and a separate validation for each model.
+- Keep input shapes fixed or few.
+  Pad inputs to the common size, for example 512 × 512 for CT and 128 × 128 for SPECT, and set the TensorRT optimization profile to that size.
+- Batch the work.
+  SupSPECT sends all slices of a volume to its 2D U-Net as one batch, and SupCT batches slices or windows up to the size that fits in GPU memory.
+
+GPU execution:
+
+- Capture the inference call in a CUDA graph to remove per-kernel launch overhead.
+  Both TensorRT and the CUDA execution provider of ONNX Runtime support this.
+- Run pre- and post-processing on the GPU, such as normalization, Gaussian smoothing and Mix, so data crosses the bus only once in each direction.
+  SupCT can use NPP for this.
+- Allocate GPU buffers and pinned host memory once at warm-up and reuse them for every job.
+- Use separate CUDA streams for copies and compute, so the next batch uploads while the current batch runs.
+
+Pipeline:
+
+- Overlap the stages: decode DICOM on CPU threads, infer on the GPU, and encode and send on CPU threads, each with a bounded queue between them.
+- For SupCT, start inference on slices while the rest of the series is still arriving, as [[*Job granularity][Job granularity]] describes.
+- Use more than one execution context per GPU only if profiling shows the GPU is idle between batches.
+
+CPU path for SupSPECT:
+
+- Use a CPU backend with optimized kernels, such as candle with MKL or the ONNX Runtime CPU provider with oneDNN, and pin the thread count to the physical cores.
+- Compare candle and ONNX Runtime on the same volumes before choosing.
+
+Measurement:
+
+- Export per-stage latency for every job: queue wait, decode, upload, inference, download, post-processing, encode and send.
+- Profile with Nsight Systems before optimizing, and optimize the slowest stage first.
+- Run a fixed benchmark set in CI on every supported GPU generation, and fail the build on a speed regression beyond a set margin.
+
+* Product differences
+
+** Job granularity
+
+Each product declares how much data one inference job needs: ~Slice~, ~Window(n)~ or ~Volume~.
+The core schedules jobs from that declaration.
+
+SupCT uses ~Slice~ or ~Window(n)~, so it can stream: it processes slices as they arrive and sends results before the series is complete.
+
+SupSPECT uses ~Volume~, so streaming gives it almost nothing.
+A SPECT reconstruction usually arrives as one multi-frame NM instance, so one instance is already the whole volume.
+The pipeline also normalizes by the 99.5th percentile of the whole volume, so inference cannot start before every frame has arrived, even though the U-Net is 2D.
+SPECT volumes are small, about 128 × 128 × N, so the whole job takes seconds.
+
+** Inference backend and hardware
+
+Both products use the shared inference runtime described in [[*Inference runtime][Inference runtime]].
+
+SupCT runs on the GPU with TensorRT, because its volumes and throughput are large.
+It starts with ONNX Runtime and its TensorRT execution provider, and moves to TensorRT through a C ABI, as "SupCT Next" proposes, only if a benchmark shows a gain worth the extra code.
+
+SupSPECT keeps candle at first and may not need a GPU.
+Measure CPU inference time before fixing the SupSPECT hardware, because an appliance without a GPU changes the bill of materials a lot.
+
+** Image quality criteria
+
+SupCT follows AAPM TG-233: noise, NPS, TTF, low-contrast detectability, HU accuracy and z-axis consistency.
+
+SupSPECT uses nuclear medicine criteria instead:
+
+- Quantitative accuracy in counts, or in Bq/ml or SUV where the system is calibrated.
+- Contrast recovery.
+- CNR.
+- Phantom results, such as the Jaszczak phantom and the NEMA IEC body phantom.
+
+** Post-processing
+
+SupCT offers Gaussian smoothing, unsharp masking and Mix, as "SupCT Next" proposes.
+
+SupSPECT offers Gaussian or Butterworth smoothing and Mix, and leaves out sharpening at first.
+Sharpening risks quantitative bias in nuclear medicine images.
+
+** Low-dose claims
+
+SupCT plans dose reduction in phases: 30 %, then 50 %, then higher for specific protocols.
+
+In SPECT, a low dose can mean lower injected activity or a shorter acquisition.
+SupSPECT already supports dose fractions of 1/2, 1/4 and 1/8.
+A shorter scan time is often the stronger value for SPECT customers.
+
+** DICOM output
+
+Each product keeps its own output checklist, because the required modules differ.
+SupCT follows the "DICOM output integrity" list in "SupCT Next", including unchanged HU encoding and unchanged CTDIvol and DLP.
+SupSPECT must keep the NM-specific content correct: Energy Window, Detector and Rotation sequences, Frame Increment Pointer, Units, and the NM reconstruction modules.
+
+* Gaps in "SupCT Next" that affect both products
+
+** Parallel routing at the hospital
+
+The scanner sends to PACS and to the appliance in parallel as two destinations.
+The appliance is never placed in the path between scanner and PACS.
+Originals then reach PACS by design and not by code, and a failed appliance cannot block clinical work.
+
+** Output UIDs that survive a crash
+
+SupSPECT currently creates random UUID-based UIDs (~generate_uid~ in ~src/dicom_io.rs~).
+"SupCT Next" requires that recovery after a crash never creates a second copy of a series with different UIDs.
+Derive output UIDs from the input UID plus the model and profile versions, or save them on first creation and reuse them.
+
+** DICOM network layer risk
+
+The dicom-rs network layer, ~dicom-ul~, is less proven across vendors than DCMTK.
+Compressed transfer syntaxes such as JPEG 2000 need the matching features enabled.
+Add tests against real vendor scanners to the phase 1 proof of concept, next to the GPU benchmark.
+
+** Licensing of profiles
+
+Licenses name the profiles they allow, so a SupSPECT license cannot run CT profiles.
+This also allows a combined product later, although CT and nuclear medicine are usually separate departments.
+
+** Regulatory work
+
+"SupCT Next" leaves registration out of its 12-week plan, but registration is likely the critical path.
+The next section designs that work.
+
+* Regulatory work design
+
+This section is an engineering plan for regulatory work.
+Regulatory affairs must confirm each classification, pathway and standard before the plan is used.
+
+** Scope of the registered device
+
+Register the software as the medical device, with a specified and validated computing platform.
+Treat the appliance hardware as general-purpose IT equipment that complies with GB 4943.1 (IEC 62368-1), and keep it out of the patient environment.
+This keeps electrical safety testing to GB 9706.1 (IEC 60601-1) out of scope.
+The platform specification is a support matrix, not a single fixed configuration:
+
+- A list of supported GPU generations, each tested in CI.
+- A minimum NVIDIA driver version.
+- The CUDA, cuDNN, TensorRT and ONNX Runtime versions bundled with each release.
+- The operating system image.
+- The minimum CPU, memory, GPU memory and disk.
+- The on-site engine validation described in [[*Engines built and validated on site][Engines built and validated on site]].
+
+A GPU or driver inside the matrix needs no new release, because the appliance rebuilds and validates its engine.
+A change to the platform specification is a design change that needs the impact analysis described in [[*Platform approach: register the core once, reuse it][Platform approach]].
+
+** Classification and pathway
+
+The likely China pathway is NMPA registration of AI image processing software, but classification must be confirmed through the NMPA classification catalogue or a classification determination.
+Claims drive the classification and the evidence needed:
+
+- An image enhancement claim is the narrower claim.
+- A claim that the product supports low-dose or shorter acquisitions is stronger and needs clinical evidence.
+  It also needs a validated acquisition protocol, because post-processing does not reduce the dose already given.
+
+Start each product with the narrower claim and add the stronger claim through a later change.
+
+If either product already has a registration, regulatory affairs decides whether the rewrite is a change to the existing registration or a new registration.
+Decide this before engineering starts, because it sets the evidence and the schedule.
+
+For markets outside China, plan for FDA 510(k) as medical image processing software and EU MDR Class IIa under Rule 11, if those markets are targeted.
+
+** Applicable standards and guidance
+
+- ISO 13485 for the quality management system.
+- IEC 62304 (YY/T 0664) for the software lifecycle.
+  Classify each software item by safety class; class B is the likely starting point, to be confirmed by risk analysis.
+- ISO 14971 (YY/T 0316) for risk management.
+- IEC 62366-1 for usability.
+  The CLI and the TUI are user interfaces, so they need usability engineering too.
+- IEC 82304-1 for health software product requirements.
+- IEC 81001-5-1 for the security lifecycle.
+- NMPA guidance for medical device software, for AI medical devices, and for cybersecurity.
+- GB/T 25000.51 for software product testing at a designated testing institute.
+- The Personal Information Protection Law (PIPL) for patient data handling.
+
+** Platform approach: register the core once, reuse it
+
+The Native Core is one controlled software system with its own requirements, architecture, risk analysis, tests and version.
+Each product registration references a specific core version and adds only its product-specific items: model, pre- and post-processing, profiles, output checklist and claims.
+This avoids building the same evidence twice and lowers the cost of each later product.
+
+Every core change gets an impact analysis for every product that uses the core.
+A core change that affects a registered product follows that product's change process.
+
+** Design controls and traceability
+
+Each requirement has an ID and traces to architecture, risk controls, code and tests.
+Keep requirements, architecture and risk files in the repository next to the code, so a single commit changes code and evidence together.
+CI produces the verification evidence for each release: test reports, traceability report, SBOM and build provenance.
+
+Hold design reviews at fixed milestones: design input freeze, architecture freeze, verification complete, and validation complete.
+The phase 1 proof of concept from "SupCT Next" is a feasibility study, and its code does not enter the registered product without going through design controls.
+
+** SOUP and dependencies
+
+List every item of software of unknown provenance (SOUP) with its version, purpose, risk and known anomalies.
+For both products this includes the Rust crates, dicom-rs, tokio, SQLite, the operating system image and Netplan.
+The bundled GPU libraries are SOUP too: CUDA, cuDNN, TensorRT, ONNX Runtime and NPP for SupCT, and candle for SupSPECT.
+
+Pin versions through ~Cargo.lock~ and the bundled library versions in the platform specification.
+Check licenses and advisories with ~cargo-deny~ and ~cargo-audit~ in CI.
+Monitor published vulnerabilities for each SOUP item after release.
+
+** AI model lifecycle
+
+Manage training, tuning and test datasets as controlled records, with no overlap between them.
+Cover multiple hospitals, scanner vendors, scanner models, body parts and dose levels in the test set.
+Record dataset versions, labeling or reference-standard methods, and data provenance.
+
+A model is identified by its file hash and is part of the registered configuration.
+Retraining or changing the model architecture is a significant change that needs verification and validation before release.
+If a market allows it, plan model updates in advance, for example through an FDA predetermined change control plan.
+
+The pre- and post-processing must match training exactly.
+Golden-data regression tests compare the Rust implementation with the reference implementation within stated numeric tolerances, as SupSPECT already does against ~infer_SPECT.py~.
+
+** Profiles and field parameters
+
+Validated profiles are part of the registered configuration.
+Each profile defines the validated range of every parameter that can be changed in the field, including ~mix~.
+The permission levels decide who may change a parameter, and the profile range limits how far anyone may change it.
+A new profile, or a wider parameter range, is a design change that needs image-quality validation before release.
+
+Each output series records the core version, model version, profile version and parameter values used.
+
+** Verification and validation
+
+Verification shows that the software meets its requirements:
+
+- Unit and integration tests.
+- DICOM conformance tests of every output object, and a DICOM Conformance Statement.
+- Interoperability tests with the supported scanner vendors and PACS.
+- Reliability tests: power loss, process crash, network loss, full disk, duplicate and partial studies, with zero lost confirmed inputs.
+- Performance tests against the acceptance targets of each product.
+- Security tests: penetration testing, fuzzing of DICOM parsing, and checks of licensing and model protection.
+
+Validation shows that the product meets clinical needs:
+
+- Phantom studies with the image quality criteria of each product, as listed in [[*Image quality criteria][Image quality criteria]].
+- Retrospective reader studies on clinical data for the enhancement claim.
+- Prospective or protocol-specific evidence for any low-dose or shorter-acquisition claim.
+
+** Cybersecurity file
+
+The security design of the appliance becomes the cybersecurity file of the registration:
+
+- Threat model and security risk analysis.
+- SBOM for each release.
+- Vulnerability management and disclosure process.
+- Signed updates with rollback, and a defined patch timeline.
+- Access control, audit logs, and logs without patient data.
+- Offline operation without a mandatory connection to headquarters.
+
+** Post-market
+
+- Complaint handling and adverse event reporting.
+- Field monitoring through the diagnostic bundles that ~subtlectl~ exports, without patient data.
+- Vulnerability monitoring of SOUP items, linked to the update process.
+- Periodic review of image quality and customer feedback against the risk file.
+
+* Suggested order
+
+1. Make SupSPECT the first pilot of the Native Core while SupCT runs its GPU proof of concept.
+   SupSPECT is already in Rust, its model is small, and whole-volume jobs are the simplest case.
+   The pilot proves the shared parts end to end without waiting on TensorRT or GPU decisions.
+2. Start regulatory work at the same time: confirm classification, pathway and claims for both products, and set up design controls for the core.
+3. Run the SupCT proof of concept as "SupCT Next" describes.
+   Also measure whether the target CT scanners send images during reconstruction, because the value of streaming depends on it.
+4. Set up one Cargo workspace:
+   - Shared crates: ~core-dicom~, ~core-queue~, ~core-security~, ~core-profile~, ~core-ops~, and ~core-infer~ with the backend trait.
+   - Product crates: ~product-supct~ (TensorRT, slice or window jobs, HU) and ~product-supspect~ (candle or CPU, whole-volume jobs, quantitative NM).
+5. Write the SupSPECT versions of the product-specific sections of "SupCT Next": output checklist, image quality criteria, profiles and hardware.
+   Reuse everything else by reference to the core.
