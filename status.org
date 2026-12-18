@@ -15,6 +15,7 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
   See [[file:nativeCore.org::*Inference runtime][Inference runtime]].
 - The hardware lifecycle plan is drafted: 5 years of guaranteed maintenance, then paid 5-year terms, with planned hardware generations toward a 20-year service life.
   See [[file:nativeCore.org::*Hardware lifecycle][Hardware lifecycle]].
+- The business model and 20-year cost per site are drafted in [[file:businessModel.org][businessModel.org]].
 
 * Decisions
 
@@ -33,9 +34,11 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
 - The concrete support matrix: GPU generations, minimum driver, and bundled CUDA, cuDNN, TensorRT and ONNX Runtime versions.
 - The first hardware generation: appliance vendor, GPU (RTX 4000 SFF Ada or RTX 2000 Ada) and supplier contract terms.
 - Whether a hardware generation move at the start of a paid maintenance term is included in the term price or charged separately.
+- Initial sale price and paid maintenance term price, given the break-even prices in [[file:businessModel.org::*Break-even prices][Break-even prices]].
 
 * Next steps
 
 1. Measure SupSPECT CPU inference time with candle and with the ONNX Runtime CPU provider on the same volumes.
 2. Replace random output UIDs in ~src/dicom_io.rs~ with UIDs that survive a crash.
-3. Restructure the repository into the Cargo workspace described in [[file:nativeCore.org::*Suggested order][Suggested order]].
+3. Replace the cost assumptions in [[file:businessModel.org::*Cost assumptions][Cost assumptions]] with supplier quotes and actual service hours from the existing business.
+4. Restructure the repository into the Cargo workspace described in [[file:nativeCore.org::*Suggested order][Suggested order]].
