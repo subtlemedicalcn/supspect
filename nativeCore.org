@@ -139,6 +139,62 @@ Measurement:
 - Profile with Nsight Systems before optimizing, and optimize the slowest stage first.
 - Run a fixed benchmark set in CI on every supported GPU generation, and fail the build on a speed regression beyond a set margin.
 
+* Hardware lifecycle
+
+The appliance aims at a service life of up to 20 years, which no single PC or GPU reaches.
+The plan reaches it through maintenance terms and planned hardware generations, while the software stays independent of the hardware.
+
+** Maintenance terms
+
+- Maintenance is guaranteed for the first 5 years from the installation acceptance date.
+- After that, the customer buys paid maintenance in 5-year terms, up to the end of the service life.
+- Each term, guaranteed or paid, covers hardware repair or replacement, spare parts, software updates and security patches.
+- Each paid term starts with a check of the installed hardware against the remaining support of its generation.
+  If the generation cannot be supported for the whole term, the term starts with a move to the current generation.
+  The commercial terms decide whether that move is included in the term price or charged separately.
+- Notify the customer at least 12 months before a term ends, with the renewal offer and any hardware move it needs.
+- A customer who does not renew gets a defined end of service, including the secure decommissioning described in [[*End of service][End of service]].
+
+** Hardware generations
+
+- A hardware generation is one appliance configuration in the platform specification, planned for 5 to 7 years of supply and support.
+- A 20-year service life therefore spans 2 to 4 generations.
+- Moving a site to a new generation is a planned change of the platform specification, as [[*Scope of the registered device][Scope of the registered device]] describes.
+  The support matrix and the on-site engine validation in [[*Engines built and validated on site][Engines built and validated on site]] keep each move a hardware swap and not a software redesign.
+- Introduce the next generation at least 1 year before the current one leaves supplier support, so both overlap in the field.
+- Prefer components from embedded or long-life product lines, such as embedded CPUs with 10-year availability, over consumer or laptop parts.
+
+** Supplier requirements
+
+The purchase contract for each generation requires:
+
+- At least 5 years of supply of the exact configuration from the first purchase.
+- At least 6 months' notice of any component or BIOS change, with a sample for testing before the change ships.
+- A last-time buy before the configuration ends.
+- Repair service and spare parts for at least 5 years after the last-time buy, so the guaranteed term of the last appliance sold is covered.
+- Thermal testing of the chosen GPU under sustained load at the top of the rated temperature range.
+- Safety certification to GB 4943.1 and CCC.
+
+** Spares and preventive replacement
+
+- Keep replacement appliances of about 5 to 10 % of the installed base for each generation, and size the last-time buy to cover every term still promised.
+- Keep spare SSDs, fans and power adapters, which wear out first.
+- Replace SSDs and fans on a schedule based on wear data, such as SSD write endurance and fan hours, before they fail.
+- A replacement appliance restores the site configuration from the signed backup and rebuilds and validates its engine before it takes patient jobs.
+
+** Software support horizon
+
+- Use Ubuntu LTS with Ubuntu Pro, which gives 10 years of security updates, and 12 with the Legacy add-on.
+  Move to the next LTS release within a hardware generation when its support ends sooner.
+- Track the NVIDIA driver branch that supports each GPU generation, and move sites off a GPU generation before new drivers drop it.
+- Keep the build toolchain for every generation still in service, so a security fix can ship to all of them.
+
+** End of service
+
+- Securely wipe patient data, configuration, license and model keys before an appliance leaves the site, and record the wipe.
+- Revoke the appliance's license and certificates.
+- Hand the customer a record of the wipe and of the last software version installed.
+
 * Product differences
 
 ** Job granularity
@@ -246,6 +302,7 @@ The platform specification is a support matrix, not a single fixed configuration
 
 A GPU or driver inside the matrix needs no new release, because the appliance rebuilds and validates its engine.
 A change to the platform specification is a design change that needs the impact analysis described in [[*Platform approach: register the core once, reuse it][Platform approach]].
+Planned hardware generations follow [[*Hardware lifecycle][Hardware lifecycle]].
 
 ** Classification and pathway
 
@@ -361,6 +418,7 @@ The security design of the appliance becomes the cybersecurity file of the regis
 - Field monitoring through the diagnostic bundles that ~subtlectl~ exports, without patient data.
 - Vulnerability monitoring of SOUP items, linked to the update process.
 - Periodic review of image quality and customer feedback against the risk file.
+- Maintenance terms, spares and hardware generation moves, as [[*Hardware lifecycle][Hardware lifecycle]] describes.
 
 * Suggested order
 

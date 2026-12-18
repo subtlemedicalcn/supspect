@@ -13,6 +13,8 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
 - The Native Core design and the regulatory work design are drafted in [[file:nativeCore.org][nativeCore.org]].
 - The inference runtime is drafted: portability across GPUs, drivers, CUDA and TensorRT versions, warm-up, and speed techniques.
   See [[file:nativeCore.org::*Inference runtime][Inference runtime]].
+- The hardware lifecycle plan is drafted: 5 years of guaranteed maintenance, then paid 5-year terms, with planned hardware generations toward a 20-year service life.
+  See [[file:nativeCore.org::*Hardware lifecycle][Hardware lifecycle]].
 
 * Decisions
 
@@ -29,6 +31,8 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
 - Whether SupSPECT needs a GPU, based on CPU inference timing.
 - Whether SupCT uses ONNX Runtime with the TensorRT execution provider or TensorRT through a C ABI, based on a benchmark; this departs from "SupCT Next" and needs the SupCT team's agreement.
 - The concrete support matrix: GPU generations, minimum driver, and bundled CUDA, cuDNN, TensorRT and ONNX Runtime versions.
+- The first hardware generation: appliance vendor, GPU (RTX 4000 SFF Ada or RTX 2000 Ada) and supplier contract terms.
+- Whether a hardware generation move at the start of a paid maintenance term is included in the term price or charged separately.
 
 * Next steps
 
