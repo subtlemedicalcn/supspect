@@ -16,6 +16,7 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
 - The hardware lifecycle plan is drafted: 5 years of guaranteed maintenance, then paid 5-year terms, with planned hardware generations toward a 20-year service life.
   See [[file:nativeCore.org::*Hardware lifecycle][Hardware lifecycle]].
 - The business model and 20-year cost per site are drafted in [[file:businessModel.org][businessModel.org]].
+- The decision analysis and validation plan are drafted in [[file:businessModel.org::*Validation plan][Validation plan]], with reviews at the end of January and March 2027.
 
 * Decisions
 
