@@ -22,6 +22,14 @@ SupSPECT already uses this definition in ~src/pipeline.rs~, so it needs no chang
 "SupCT Next" uses ~alpha~ as the weight of the enhanced image, so a SupCT value of ~alpha = 0.8~ becomes ~mix = 0.2~.
 Profiles, the CLI, logs and DICOM output descriptions use the name ~mix~ and never ~alpha~, so no profile can carry the opposite meaning.
 
+** Inference runs on the GPU only
+
+Every product runs inference on the GPU, and the appliance has no CPU inference path.
+One appliance configuration then serves every product, and each model is validated on one kind of backend instead of two.
+It also lets one appliance run several products, and keeps one set of spares and one supply contract.
+The cost is a GPU in appliances that serve only SupSPECT, about 10,000 RMB per hardware generation, which is small against the 20-year cost per site in [[file:businessModel.org::*Full cost per site over 20 years][businessModel.org]].
+A CPU backend stays available for development and CI tests only, never for patient jobs.
+
 * Shared Native Core
 
 Both products reuse these parts unchanged:
@@ -43,7 +51,7 @@ General GPU resource limits, such as the bounded worker pool and OOM handling, a
 ** Backends and selection
 
 The core puts inference behind a trait, with one backend for each runtime: candle, ONNX Runtime and, if needed, TensorRT through a C ABI.
-With ONNX Runtime, the TensorRT, CUDA and CPU execution providers run the same ONNX model, so one backend covers most hardware.
+With ONNX Runtime, the TensorRT and CUDA execution providers run the same ONNX model, so one backend covers every supported GPU.
 
 At startup the core reads the driver version, the GPU compute capability and the free GPU memory.
 It then tries, in order:
@@ -51,7 +59,8 @@ It then tries, in order:
 1. A cached TensorRT engine that matches this machine.
 2. A newly built TensorRT engine, as described in [[*Engines built and validated on site][Engines built and validated on site]].
 3. The CUDA execution provider.
-4. The CPU, or a clear failure of the job if the product declares the CPU too slow.
+4. A clear failure of the job, with the reason, because inference never falls back to the CPU, as [[*Inference runs on the GPU only][Inference runs on the GPU only]] decides.
+   The originals still reach PACS through parallel routing, and the core raises an alert.
 
 The core logs which backend it chose and why, and records it with each job.
 
@@ -128,16 +137,67 @@ Pipeline:
 - For SupCT, start inference on slices while the rest of the series is still arriving, as [[*Job granularity][Job granularity]] describes.
 - Use more than one execution context per GPU only if profiling shows the GPU is idle between batches.
 
-CPU path for SupSPECT:
-
-- Use a CPU backend with optimized kernels, such as candle with MKL or the ONNX Runtime CPU provider with oneDNN, and pin the thread count to the physical cores.
-- Compare candle and ONNX Runtime on the same volumes before choosing.
-
 Measurement:
 
 - Export per-stage latency for every job: queue wait, decode, upload, inference, download, post-processing, encode and send.
 - Profile with Nsight Systems before optimizing, and optimize the slowest stage first.
 - Run a fixed benchmark set in CI on every supported GPU generation, and fail the build on a speed regression beyond a set margin.
+
+* Appliance hardware specification
+
+This is the specification of the first hardware generation, against which suppliers quote.
+Items marked "(open)" wait on a benchmark or a decision.
+Supply and lifecycle terms are in [[*Supplier requirements][Supplier requirements]], and the registered platform specification in [[*Scope of the registered device][Scope of the registered device]].
+
+** Form and network
+
+- Headless: no monitor, managed through the minimal TUI and ~subtlectl~.
+- At least 2 Ethernet ports that stay free with the GPU installed: one for the clinical network and one for the service network on a fixed IP.
+- No wireless: wireless slots stay empty, and wireless modules are not fitted.
+
+** Compute
+
+- GPU: a 70 W low-profile NVIDIA card, Ampere generation or later.
+  - Default: RTX 4000 SFF Ada, 20 GB.
+  - Lower-cost option: RTX 2000 Ada, 16 GB, only if peak GPU memory on current sites stays below about 14 GB.
+  - Every appliance has a GPU, including those that serve only SupSPECT.
+- GPU slot: fits a dual-width low-profile card, with PCIe Gen4 x4 or faster.
+- CPU: at least 6 cores for DICOM decoding, encoding and the job queue; prefer an embedded product line with long availability (minimum model open).
+- Memory: 32 GB ECC.
+
+** Storage
+
+- One M.2 NVMe of 1 TB, industrial grade, with power-loss protection and high write endurance, because the crash-safe queue depends on the disk.
+- A second NVMe as a mirror where the chassis allows it (open).
+  Without it, recovery relies on the configuration backup and a replacement appliance.
+
+** Software
+
+- Ubuntu Server 26.04 LTS with Ubuntu Pro.
+  Standard support runs to 2031, Ubuntu Pro extends security updates to 2036, and the Legacy add-on to 2038.
+- NVIDIA driver at or above the minimum in the support matrix, with the GPU libraries bundled as [[*Only the driver comes from the host][Only the driver comes from the host]] describes (versions open).
+
+** Security
+
+- TPM 2.0, discrete or firmware (fTPM or Pluton), for model keys and licenses.
+- Secure Boot enabled.
+- Firmware setup protected by a password.
+
+** Power, environment and safety
+
+- AC power supply, or a DC adapter of about 150 to 180 W.
+- Safety certification to GB 4943.1 (IEC 62368-1) and CCC, for the appliance and any external adapter.
+- Installed outside the patient environment.
+- Operating temperature rated for the complete appliance with the GPU installed: at least 0 to 35 °C for air-conditioned rooms, and a wider range only for sites without air conditioning.
+- No GPU throttling under sustained full load at the top of the rated temperature range, shown by the supplier's thermal test.
+
+** Warranty and service
+
+- 5-year on-site warranty, counted from installation acceptance where the supplier allows it, otherwise from purchase.
+- Nationwide on-site hardware service in every province where the product is sold, with the supplier's coverage list attached to the contract.
+- Service level: on-site next business day and parts replaced within 2 business days (open).
+- Keep-your-drive: a failed drive stays at the hospital, because it holds patient data.
+- After 5 years, paid maintenance in 5-year terms, as [[*Maintenance terms][Maintenance terms]] describes.
 
 * Hardware lifecycle
 
@@ -172,8 +232,7 @@ The purchase contract for each generation requires:
 - At least 6 months' notice of any component or BIOS change, with a sample for testing before the change ships.
 - A last-time buy before the configuration ends.
 - Repair service and spare parts for at least 5 years after the last-time buy, so the guaranteed term of the last appliance sold is covered.
-- Thermal testing of the chosen GPU under sustained load at the top of the rated temperature range.
-- Safety certification to GB 4943.1 and CCC.
+- Compliance with [[*Appliance hardware specification][Appliance hardware specification]], including its thermal test, certification and service terms.
 
 ** Spares and preventive replacement
 
@@ -216,8 +275,8 @@ Both products use the shared inference runtime described in [[*Inference runtime
 SupCT runs on the GPU with TensorRT, because its volumes and throughput are large.
 It starts with ONNX Runtime and its TensorRT execution provider, and moves to TensorRT through a C ABI, as "SupCT Next" proposes, only if a benchmark shows a gain worth the extra code.
 
-SupSPECT keeps candle at first and may not need a GPU.
-Measure CPU inference time before fixing the SupSPECT hardware, because an appliance without a GPU changes the bill of materials a lot.
+SupSPECT also runs on the GPU, with candle on CUDA at first.
+Benchmark it against the CUDA execution provider of ONNX Runtime on the same volumes before choosing its backend.
 
 ** Image quality criteria
 
@@ -430,6 +489,6 @@ The security design of the appliance becomes the cybersecurity file of the regis
    Also measure whether the target CT scanners send images during reconstruction, because the value of streaming depends on it.
 4. Set up one Cargo workspace:
    - Shared crates: ~core-dicom~, ~core-queue~, ~core-security~, ~core-profile~, ~core-ops~, and ~core-infer~ with the backend trait.
-   - Product crates: ~product-supct~ (TensorRT, slice or window jobs, HU) and ~product-supspect~ (candle or CPU, whole-volume jobs, quantitative NM).
+   - Product crates: ~product-supct~ (TensorRT, slice or window jobs, HU) and ~product-supspect~ (candle on CUDA, whole-volume jobs, quantitative NM).
 5. Write the SupSPECT versions of the product-specific sections of "SupCT Next": output checklist, image quality criteria, profiles and hardware.
    Reuse everything else by reference to the core.

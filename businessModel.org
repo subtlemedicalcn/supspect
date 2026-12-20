@@ -212,7 +212,7 @@ It contains plans and judgments, not results; results go to [[*Validation eviden
 
 ** Decisions to make
 
-- Hardware platform per product: CPU-only or GPU for SupSPECT, which 70 W GPU, and which appliance supplier.
+- Hardware platform: which 70 W GPU and which appliance supplier, with GPU inference for every product.
   - Owner: R&D lead with procurement.
   - Why now: the platform specification and the cost per site depend on it, and supplier lead times are long.
   - Evidence needed: benchmarks on real series, GPU memory use on current sites, supplier quotes with lifecycle terms.
@@ -237,8 +237,8 @@ The ratings are judgments from the evidence in this document; "unknown" marks mi
   - Customer need: plausible, because shorter SPECT scans raise throughput and comfort (hypothesis).
   - Evidence: the Rust pipeline works (observed); no hospital purchase evidence.
   - Reachability: unknown; depends on existing hospital relationships.
-  - Delivery: strongest of the three, with small volumes, a working port and possibly no GPU.
-  - Economics: lowest hardware cost if CPU is enough.
+  - Delivery: strongest of the three, with small volumes and a working port.
+  - Economics: the same appliance and hardware cost as the other products.
   - Competition: a registered domestic competitor (RaDynSPECT) and scanner-maker reconstruction (GE Clarify DL).
   - Market: about 1,079 SPECT units in China at the end of 2022.
 - SupMR, through 美时 and its MR channel:
@@ -323,9 +323,9 @@ Tests that contact hospitals or partners, publish anything or spend money need a
 ** Test 6: platform benchmark and quotes
 
 - Assumption: 6 above.
-- Method: benchmark SupSPECT on CPU with candle and ONNX Runtime, and real CT, SPECT and MR series on an evaluation box with an RTX 4000 SFF Ada; get quotes from a workstation maker and an industrial PC maker.
+- Method: benchmark real CT, SPECT and MR series on an evaluation box with an RTX 4000 SFF Ada, with SupSPECT on both candle and ONNX Runtime; get quotes from a workstation maker and an industrial PC maker.
 - Measure: processing time per series after warm-up, peak GPU memory, sustained-load throttling, and quoted price with lifecycle terms.
-- Decision rule: if SupSPECT meets its time target on CPU, define a CPU-only appliance for it; choose the supplier whose quote meets the lifecycle terms in [[file:nativeCore.org::*Supplier requirements][Supplier requirements]] at the lowest cost.
+- Decision rule: if every product meets its time target and peak GPU memory stays below about 14 GB, the RTX 2000 Ada is acceptable, otherwise the RTX 4000 SFF Ada; choose the supplier whose quote meets the lifecycle terms in [[file:nativeCore.org::*Supplier requirements][Supplier requirements]] at the lowest cost.
 - Cost and time: an evaluation unit and about 2 weeks.
 
 ** Review point

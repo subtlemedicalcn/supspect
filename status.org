@@ -15,6 +15,7 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
   See [[file:nativeCore.org::*Inference runtime][Inference runtime]].
 - The hardware lifecycle plan is drafted: 5 years of guaranteed maintenance, then paid 5-year terms, with planned hardware generations toward a 20-year service life.
   See [[file:nativeCore.org::*Hardware lifecycle][Hardware lifecycle]].
+- The first-generation appliance hardware specification is drafted in [[file:nativeCore.org::*Appliance hardware specification][Appliance hardware specification]].
 - The business model and 20-year cost per site are drafted in [[file:businessModel.org][businessModel.org]].
 - The decision analysis and validation plan are drafted in [[file:businessModel.org::*Validation plan][Validation plan]], with reviews at the end of January and March 2027.
 
@@ -25,12 +26,13 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
 - Releases ship the ONNX model and bundled GPU libraries, and each appliance builds and validates its own TensorRT engine.
   The platform specification is a support matrix, not one fixed configuration.
   See [[file:nativeCore.org::*Engines built and validated on site][Engines built and validated on site]].
+- Inference runs on the GPU only, in every product, with no CPU inference path.
+  See [[file:nativeCore.org::*Inference runs on the GPU only][Inference runs on the GPU only]].
 
 * Pending decisions
 
 - Regulatory affairs confirms classification, pathway, claims and applicable standards for both products.
 - Regulatory affairs decides whether the rewrite is a change to an existing registration or a new registration.
-- Whether SupSPECT needs a GPU, based on CPU inference timing.
 - Whether SupCT uses ONNX Runtime with the TensorRT execution provider or TensorRT through a C ABI, based on a benchmark; this departs from "SupCT Next" and needs the SupCT team's agreement.
 - The concrete support matrix: GPU generations, minimum driver, and bundled CUDA, cuDNN, TensorRT and ONNX Runtime versions.
 - The first hardware generation: appliance vendor, GPU (RTX 4000 SFF Ada or RTX 2000 Ada) and supplier contract terms.
@@ -39,7 +41,7 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
 
 * Next steps
 
-1. Measure SupSPECT CPU inference time with candle and with the ONNX Runtime CPU provider on the same volumes.
+1. Benchmark SupSPECT on the GPU with candle and with the ONNX Runtime CUDA provider on the same volumes.
 2. Replace random output UIDs in ~src/dicom_io.rs~ with UIDs that survive a crash.
 3. Replace the cost assumptions in [[file:businessModel.org::*Cost assumptions][Cost assumptions]] with supplier quotes and actual service hours from the existing business.
 4. Restructure the repository into the Cargo workspace described in [[file:nativeCore.org::*Suggested order][Suggested order]].
