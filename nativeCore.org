@@ -146,13 +146,30 @@ Measurement:
 * Appliance hardware specification
 
 This is the specification of the first hardware generation, against which suppliers quote.
+A Chinese translation for suppliers is in [[*设备硬件规格（中文版）][设备硬件规格（中文版）]]; change both together.
 Items marked "(open)" wait on a benchmark or a decision.
 Supply and lifecycle terms are in [[*Supplier requirements][Supplier requirements]], and the registered platform specification in [[*Scope of the registered device][Scope of the registered device]].
+
+** Minimum requirements
+
+A quote must meet every minimum; the subsections below give the full specification.
+
+- Storage: one M.2 NVMe of 1 TB.
+- Memory: 32 GB.
+- GPU: equivalent to an RTX A4000 or better, as [[*GPU qualification][GPU qualification]] defines.
+- Integrated graphics: a CPU with integrated graphics and a display output, not an "F" model.
+  It serves firmware setup, installation and recovery, also when the NVIDIA GPU fails, and keeps the console off the NVIDIA GPU.
+- Network: 2 Ethernet ports.
+- Operating system: Ubuntu 24.04 LTS or later.
+- Warranty: 5 years on site.
+- Budget: 20,000 RMB for the complete appliance.
 
 ** Form and network
 
 - Headless: no monitor, managed through the minimal TUI and ~subtlectl~.
-- At least 2 Ethernet ports that stay free with the GPU installed: one for the clinical network and one for the service network on a fixed IP.
+- At least 2 Ethernet ports that stay free with the GPU installed:
+  - Clinical network: as fast as possible, preferably 2.5 GbE or faster, at least 1 GbE.
+  - Service network: on a fixed IP, at least 1 GbE.
 
 ** Compute
 
@@ -231,6 +248,114 @@ Each addition is still a hardware change recorded under design change control, a
 - Service level: on-site next business day and parts replaced within 2 business days (open).
 - Keep-your-drive: a failed drive stays at the hospital, because it holds patient data.
 - After 5 years, paid maintenance in 5-year terms, as [[*Maintenance terms][Maintenance terms]] describes.
+
+* 设备硬件规格（中文版）
+
+本节是 [[*Appliance hardware specification][Appliance hardware specification]] 的中文翻译，供国内供应商报价使用。
+两节内容须同步修改；如有出入，以英文版为准。
+
+这是第一代硬件的规格，供应商据此报价。
+标注“（待定）”的项目有待基准测试或决策。
+供货与生命周期条款见 [[*Supplier requirements][供应商要求]]，注册的平台规格见 [[*Scope of the registered device][注册器械范围]]。
+
+** 最低要求
+
+报价须满足以下全部最低要求；完整规格见后续各小节。
+
+- 存储：一块 1 TB 的 M.2 NVMe 固态硬盘。
+- 内存：32 GB。
+- GPU：相当于 RTX A4000 或更高，定义见 [[*GPU 资格认证][GPU 资格认证]]。
+- 集成显卡：CPU 带集成显卡并提供显示输出，不选用 “F” 型号。
+  用于固件设置、系统安装和恢复，NVIDIA GPU 故障时同样可用，并让控制台不占用 NVIDIA GPU。
+- 网络：2 个以太网口。
+- 操作系统：Ubuntu 24.04 LTS 或更新版本。
+- 保修：5 年上门保修。
+- 预算：整机 20,000 元。
+
+** 形态与网络
+
+- 无头运行：不配显示器，通过精简的 TUI 和 ~subtlectl~ 管理。
+- 安装 GPU 后仍至少有 2 个可用以太网口：
+  - 临床网络：速率尽可能高，最好 2.5 GbE 或更快，至少 1 GbE。
+  - 服务网络：固定 IP，至少 1 GbE。
+
+** 计算
+
+- GPU：一张 NVIDIA 专业工作站显卡（RTX PRO Blackwell、RTX Ada 或 RTX A 系列），Ampere 架构或更新，显存至少 16 GB 且支持 ECC。
+  - 不接受消费级 GeForce 显卡，因为它们不支持 ECC、板卡版本变更频繁且供货周期短。
+  - 每台设备都配备 GPU，包括只运行 SupSPECT 的设备。
+  - 性能基准：RTX A4000，16 GB，详见 [[*GPU 资格认证][GPU 资格认证]]。
+  - 候选显卡，按 [[*GPU 资格认证][GPU 资格认证]] 选定（待定）：
+    - RTX A4000，16 GB，140 W，全高单槽，6-pin 供电：使用我方库存的旧卡，不新购，因为该型号已接近停产。
+      旧卡出货前须经检查和测试，其保修和备件由我方而非设备供应商负责。
+    - RTX PRO 4000 Blackwell，24 GB，140 W，全高单槽，16-pin 供电：RTX A4000 的直接后继型号，各项规格均高于 RTX A4000。
+    - RTX PRO 4000 Blackwell SFF Edition，24 GB，70 W，半高双槽，由插槽供电。
+    - RTX PRO 2000 Blackwell，16 GB，70 W，半高双槽，由插槽供电：低成本选项，仅在满足所有处理时间目标且 GPU 显存峰值低于约 14 GB 时采用。
+- GPU 插槽：一个 PCIe x16 插槽，Gen3 或更快，能安装所有候选显卡：
+  - 可安装长度不超过 241 mm 的全高显卡，并留有双槽宽度以安装配全高挡板的半高显卡。
+  - 为 GPU 提供至少 150 W 供电，同时提供用于 RTX A4000 的 6-pin PCIe 接口和用于 RTX PRO 4000 的 16-pin 12V-2x6 接口，或供应商认证的转接线。
+  - 散热能力满足 140 W 显卡持续满载运行。
+- 供应商须书面确认具体 GPU 型号在具体机箱中的安装、供电和散热均满足要求。
+- CPU：至少 6 核，用于 DICOM 解码、编码和任务队列；优先选用长期供货的嵌入式产品线（最低型号待定）。
+- 内存：32 GB ECC。
+
+** GPU 资格认证
+
+规格承诺的是结果和硬性限制，而不是 GPU 的原始参数，因为 TFLOPS 和显存带宽无法预测不同代 GPU 之间的实际速度。
+例如，RTX PRO 2000 的 FP32 TFLOPS 和显存带宽都低于 RTX A4000，但其更新的 Tensor Core 在 FP16 下可能与之接近。
+
+面向客户的规格说明包括：
+
+- 每个产品处理一个序列的时间，在预热后、针对规定的序列大小测得（目标待定）。
+- GPU 显存至少 16 GB 且支持 ECC。
+- 验证清单中的 NVIDIA 专业工作站 GPU，Ampere 架构或更新。
+- 参考配置：实际出货的已验证显卡中最慢的一款。
+  在基准测试确定 RTX PRO 2000 是否更慢之前，以 RTX A4000 为参考；若 RTX PRO 2000 更慢且出货，则改以它为参考。
+
+一款显卡通过以下全部检查后，方可加入验证清单：
+
+1. 其计算能力在支持矩阵内，且随软件捆绑的 CUDA、TensorRT 和驱动支持该显卡。
+2. 在参考序列上，预热后且在持续负载下无降频时，满足每个产品的处理时间目标。
+3. GPU 显存峰值低于设定上限，例如 16 GB 显卡约 14 GB。
+4. 输出与参考 GPU 的结果在规定容差内一致，因为不同 GPU 上的 TensorRT 引擎各不相同。
+5. 供应商已按 [[*计算][计算]] 的要求书面确认该显卡在机箱中可用。
+
+通过检查的显卡只改变验证清单，不改变面向客户的规格说明。
+但每次新增仍属于硬件变更，须按 [[*Scope of the registered device][注册器械范围]] 所述纳入设计变更控制。
+
+** 存储
+
+- 一块 1 TB 的 M.2 NVMe 固态硬盘，工业级，具备掉电保护和高写入寿命，因为防崩溃的任务队列依赖于磁盘。
+- 机箱允许时，加装第二块 NVMe 作为镜像（待定）。
+  没有镜像时，恢复依靠配置备份和更换设备。
+
+** 软件
+
+- Ubuntu Server 26.04 LTS，订阅 Ubuntu Pro。
+  标准支持至 2031 年，Ubuntu Pro 将安全更新延长至 2036 年，Legacy 附加服务延长至 2038 年。
+- NVIDIA 驱动版本不低于支持矩阵中的最低版本，GPU 库随软件捆绑，详见 [[*Only the driver comes from the host][主机只提供驱动]]（版本待定）。
+
+** 安全
+
+- TPM 2.0，独立或固件实现（fTPM 或 Pluton），用于模型密钥和许可证。
+- 启用安全启动（Secure Boot）。
+- 固件设置界面设密码保护。
+
+** 电源、环境与安全认证
+
+- 交流电源，或约 280 W 的直流适配器，按 140 W GPU 加 CPU 满载并留余量选型。
+- 设备及任何外置适配器均通过 GB 4943.1（IEC 62368-1）安全认证和 CCC 认证。
+- 安装在患者环境之外。
+- 整机在安装 GPU 后的额定工作温度：有空调的机房至少 0 至 35 °C；只有无空调的站点才需要更宽的温度范围。
+- 在额定温度上限、持续满载下 GPU 不降频，由供应商的热测试证明。
+
+** 保修与服务
+
+- 5 年上门保修，在供应商允许时从安装验收之日起算，否则从购买之日起算。
+- 在产品销售的每个省份提供全国上门硬件服务，供应商的覆盖清单附于合同。
+- 服务级别：下一个工作日上门，2 个工作日内更换部件（待定）。
+- 硬盘不返还：故障硬盘留在医院，因为其中含有患者数据。
+- 5 年后，按 5 年一期购买付费维护，详见 [[*Maintenance terms][维护条款]]。
 
 * Hardware lifecycle
 
