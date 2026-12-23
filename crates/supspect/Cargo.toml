@@ -1,0 +1,25 @@
+[package]
+name = "supspect"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+candle-core = "0.11.1"
+candle-nn = "0.11.1"
+chrono.workspace = true
+clap.workspace = true
+dicom-core.workspace = true
+dicom-dictionary-std.workspace = true
+dicom-object.workspace = true
+dicom-pixeldata.workspace = true
+native-core = { path = "../native-core" }
+serde.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[features]
+cuda = ["candle-core/cuda", "candle-nn/cuda"]
+
+[dev-dependencies]
+tempfile.workspace = true

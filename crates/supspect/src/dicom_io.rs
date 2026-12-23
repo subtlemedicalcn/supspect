@@ -30,10 +30,9 @@ pub fn find_series_file(dir: &Path) -> Result<PathBuf> {
     match files.len() {
         0 => bail!("no files found in {}", dir.display()),
         1 => Ok(files.remove(0)),
-        n => bail!(
-            "{} contains {n} files; only a single multi-frame DICOM file per series is supported",
-            dir.display()
-        ),
+        n => {
+            bail!("{} contains {n} files; only a single multi-frame DICOM file per series is supported", dir.display())
+        }
     }
 }
 

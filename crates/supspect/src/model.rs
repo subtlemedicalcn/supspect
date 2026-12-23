@@ -3,8 +3,8 @@
 
 use candle_core::{Module, ModuleT, Result, Tensor};
 use candle_nn::{
-    BatchNorm, Conv2d, Conv2dConfig, ConvTranspose2d, ConvTranspose2dConfig, VarBuilder,
-    batch_norm, conv_transpose2d, conv2d,
+    BatchNorm, Conv2d, Conv2dConfig, ConvTranspose2d, ConvTranspose2dConfig, VarBuilder, batch_norm, conv_transpose2d,
+    conv2d,
 };
 
 const LEAKY_SLOPE: f64 = 0.2;

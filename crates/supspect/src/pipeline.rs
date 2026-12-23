@@ -73,11 +73,7 @@ pub fn enhance(
         pred.extend(out.flatten_all()?.to_vec1::<f32>()?);
     }
 
-    Ok(pred
-        .iter()
-        .zip(&low.data)
-        .map(|(&p, &l)| p as f64 * max_val * (1.0 - mix) + l as f64 * mix)
-        .collect())
+    Ok(pred.iter().zip(&low.data).map(|(&p, &l)| p as f64 * max_val * (1.0 - mix) + l as f64 * mix).collect())
 }
 
 #[cfg(test)]
