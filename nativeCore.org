@@ -1,9 +1,10 @@
-#+TITLE: Subtle Native Core for SupCT and SupSPECT
+#+TITLE: Subtle Native Core for SupCT, SupSPECT and SupMR
 #+DATE: 2026-12-11
 
 This document applies the "SupCT Next" design to both SupCT and SupSPECT.
 "SupCT Next" proposes a headless appliance with a native Rust runtime, a crash-safe streaming pipeline, profile-based post-processing, and layered model protection.
 The idea carries over to both products as one shared Native Core with two pipeline shapes, not as one design copied twice.
+SupMR uses the same core; its differences are in [[*SupMR on the Native Core][SupMR on the Native Core]].
 General engineering practices for DICOM inference pipelines are in [[file:bestPractices.org][bestPractices.org]] and are not repeated here.
 
 * Decisions
@@ -469,6 +470,73 @@ A shorter scan time is often the stronger value for SPECT customers.
 Each product keeps its own output checklist, because the required modules differ.
 SupCT follows the "DICOM output integrity" list in "SupCT Next", including unchanged HU encoding and unchanged CTDIvol and DLP.
 SupSPECT must keep the NM-specific content correct: Energy Window, Detector and Rotation sequences, Frame Increment Pointer, Units, and the NM reconstruction modules.
+
+* SupMR on the Native Core
+
+SupMR runs on the same core as a third product crate, ~product-supmr~, and sells first through 美时, as [[file:businessModel.org][businessModel.org]] describes.
+This section covers only what differs from the shared core and from SupCT and SupSPECT.
+The model's architecture, inputs and normalization are not recorded here yet, so every item that depends on them is marked "(open)" until the MR team confirms it.
+
+** MR delivery modes
+
+- Appliance: the same headless appliance and DICOM node as the other products, beside the scanner-to-PACS route.
+- Partner integration: 美时 may want SupMR inside its own scanner or console software, through an API or a packaged component, instead of a separate appliance (open).
+  The core then needs a second front end, such as a local gRPC or C ABI service, over the same queue, profile engine and inference runtime, so the pipeline stays one implementation.
+  Which mode 美时 wants decides the regulatory pathway too: a component inside 美时's registered device, or our own registered software, as [[*Scope of the registered device][Scope of the registered device]] describes.
+- Decide the mode with 美时 before the core's front-end interface is fixed.
+
+** MR job granularity
+
+- An MR study holds many series of different contrasts, such as T1, T2, FLAIR and DWI, so the core handles many small jobs per study instead of one large one.
+- A 2D model uses ~Slice~ or ~Window(n)~, and a model that normalizes over the whole series uses ~Volume~, as SupSPECT does (open).
+- Scanners usually send a series after its reconstruction ends, so streaming gains less than in SupCT, but jobs from earlier series can run while later series are still being acquired.
+
+** MR inputs
+
+- Accept classic MR Image Storage and Enhanced MR Image Storage.
+  Enhanced MR packs a whole series into one multi-frame instance with per-frame functional groups, so the reader takes geometry and acquisition parameters per frame.
+- Split multi-dimensional series into stacks the model can take: by b-value for DWI, by echo for multi-echo, and by temporal position for dynamic series.
+- Enhance only magnitude images.
+  Phase, real and imaginary images, localizers, and derived images such as ADC maps, MIPs and subtractions pass through unenhanced.
+- Matrix sizes vary from about 128 to over 1,024, so the inference runtime needs dynamic shapes, with TensorRT optimization profiles covering the sizes on the validated list.
+
+** MR profiles
+
+- Select the profile from DICOM metadata: manufacturer, field strength, scanning sequence, sequence variant, 2D or 3D acquisition, contrast weighting, protocol name and body part.
+- The fail-safe rule of the core applies: a series that matches no profile is never enhanced, and its original still reaches PACS.
+- Profiles also pick the model per contrast or field strength if the MR team trains more than one (open).
+
+** MR inference backend and hardware
+
+- SupMR uses the shared inference runtime, starting with ONNX Runtime and its TensorRT execution provider, as SupCT does.
+- Include MR series in any platform benchmark: a full routine study per site, with its largest matrix, to measure time per study and peak GPU memory on the candidate GPUs in [[*Compute][Compute]].
+- Time targets for SupMR are per study and per series (open).
+
+** MR image quality criteria
+
+- SNR and CNR on clinical series and phantoms.
+- Sharpness and resolution, such as edge sharpness and high-contrast resolution.
+- The ACR MRI phantom tests: geometric accuracy, high-contrast resolution, slice thickness and position, uniformity, ghosting and low-contrast detectability.
+- No added or removed structures, checked by reader studies against the original series.
+- Unchanged quantitative values where they matter, such as ADC computed from enhanced DWI; until that is shown, profiles do not enhance series used for quantitative maps.
+
+** MR post-processing
+
+- Mix, as [[*Mix is the weight of the input][Mix is the weight of the input]] defines, and optional smoothing.
+- Sharpening only if the MR team validates it, because it can amplify noise and artifacts (open).
+
+** MR claims
+
+- MR uses no ionizing radiation, so the claim is shorter scan time, such as fewer averages or a lower acquired resolution, or better image quality at the same scan time, not lower dose.
+- Image quality uplift on lower-field scanners is a possible claim if 美时's systems need it (open).
+
+** MR DICOM output
+
+- Keep geometry unchanged: Image Position and Orientation (Patient), Pixel Spacing, Slice Thickness and Spacing Between Slices.
+- Keep acquisition parameters unchanged: repetition time, echo time, inversion time, flip angle, b-value, echo number and temporal position.
+- In Enhanced MR, keep the shared and per-frame functional groups consistent with the enhanced pixel data.
+- Mark the output as derived, with a new Series Instance UID, a series description that names the enhancement, and the original series referenced.
+- Keep rescale and windowing valid for the new pixel values.
 
 * Gaps in "SupCT Next" that affect both products
 

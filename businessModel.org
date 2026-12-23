@@ -209,7 +209,7 @@ At 100 sites, the initial sale reaches break-even at 170,550.
 * Decision analysis
 
 This section applies the business development workflow to the open commercial decisions.
-It contains plans and judgments, not results; results go to [[*Validation evidence][Validation evidence]] only after a test is executed.
+It contains judgments, not results; results go to [[*Validation evidence][Validation evidence]] only after a test is executed.
 
 ** Decisions to make
 
@@ -273,66 +273,6 @@ Ordered by how much each could change the business model if wrong:
 5. Registration timing allows sales in 2027.
 6. Hardware costs about 32,800 per generation.
    This is the least risky, because quotes resolve it quickly.
-
-* Validation plan
-
-Planned tests, each with a decision rule set before it runs.
-None has been executed.
-Tests that contact hospitals or partners, publish anything or spend money need authorization from the commercial team or the CEO first.
-
-** Test 1: service effort from existing records
-
-- Assumption: 4 above.
-- Method: collect remote and on-site support hours, visits and installation effort per site for the last 12 months of the existing ~subtle-edge-docker~ business, from internal records only.
-- Measure: hours per installation and per site-year, with the number of sites as the denominator.
-- Decision rule: if effort is within 25 % of the assumptions, keep them; otherwise replace them and recompute the economics.
-- Cost and time: internal work, about 1 week.
-
-** Test 2: maintenance renewal history
-
-- Assumption: 3 above.
-- Method: from existing contracts, count customers whose first maintenance or warranty term ended, and how many paid to renew.
-- Measure: renewal rate, with the number of expired terms as the denominator.
-- Decision rule: below 50 % renewal, model the business on the first term alone and price the initial sale to cover the full hardware generation; at 50 % or more, keep the 20-year model with the observed rate.
-- Cost and time: internal work, about 1 week.
-
-** Test 3: competitor prices from public tenders
-
-- Assumption: 1 above.
-- Method: search public procurement announcements for purchases of SPECT and CT AI enhancement software, such as RaDynSPECT, and for scanner-maker deep-learning reconstruction options.
-- Measure: awarded prices, scope and maintenance terms, with dates and sources.
-- Decision rule: if awarded prices for comparable software sit below the break-even price, the offer needs a different scope, bundle or cost base before quoting.
-- Cost and time: desk research, about 1 week.
-
-** Test 4: priced quotes to qualified hospitals
-
-- Assumption: 1 above.
-- Method: the commercial team gives concrete written quotes, at or above the break-even price, to a defined set of qualified nuclear medicine departments, for example 8 with existing relationships.
-- Measure: the number that start a budget application, a procurement process or a signed intent, out of the number quoted, and the objections given.
-- Decision rule: 2 or more out of 8 entering procurement supports the price; none supports revising the price, the offer or the segment.
-  Interest without a procurement step counts as inconclusive.
-- Cost and time: sales time over about 8 to 12 weeks; needs authorization.
-
-** Test 5: first paid partner work with 美时
-
-- Assumption: 1 and 2 above, for the partner channel.
-- Method: agree one paid statement of work with 美时 for MR API, packaging or support, at a stated price.
-- Measure: signed price, delivery hours, acceptance and payment received.
-- Decision rule: a contribution above zero at the agreed price, after delivery hours, supports the partner channel; a loss supports repricing before more partner work.
-- Cost and time: one project; needs authorization.
-
-** Test 6: platform benchmark and quotes
-
-- Assumption: 6 above.
-- Method: benchmark real CT, SPECT and MR series on an RTX A4000 from stock, an RTX PRO 2000 and an RTX PRO 4000 Blackwell, renting cloud GPUs for cards not on hand, with SupSPECT on both candle and ONNX Runtime; test the chassis with the RTX A4000; get quotes from a workstation maker and industrial PC makers such as Neousys (Nuvo-10001GC-CN).
-- Measure: processing time per series after warm-up, peak GPU memory, sustained-load throttling, and quoted price with lifecycle terms.
-- Decision rule: apply [[file:nativeCore.org::*GPU qualification][GPU qualification]]; for new cards, if every product meets its time target and peak GPU memory stays below about 14 GB, buy the RTX PRO 2000, otherwise the RTX PRO 4000 Blackwell; ship reused RTX A4000 cards while the stock covers appliances and spares; choose the supplier whose chassis fits every candidate card and whose quote meets the lifecycle terms in [[file:nativeCore.org::*Supplier requirements][Supplier requirements]] at the lowest cost.
-- Cost and time: an evaluation unit and about 2 weeks.
-
-** Review point
-
-Review Tests 1 to 3 and 6 by the end of January 2027, and Tests 4 and 5 by the end of March 2027.
-At each review, decide to proceed, learn more, revise, hold or stop for each product and channel, and update this document with the actual results.
 
 * Validation evidence
 

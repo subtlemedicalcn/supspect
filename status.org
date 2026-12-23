@@ -16,8 +16,9 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
 - The hardware lifecycle plan is drafted: 5 years of guaranteed maintenance, then paid 5-year terms, with planned hardware generations toward a 20-year service life.
   See [[file:nativeCore.org::*Hardware lifecycle][Hardware lifecycle]].
 - The first-generation appliance hardware specification is drafted in [[file:nativeCore.org::*Appliance hardware specification][Appliance hardware specification]].
+- The SupMR differences from the core are drafted in [[file:nativeCore.org::*SupMR on the Native Core][SupMR on the Native Core]]; its model details wait on the MR team.
 - The business model and 20-year cost per site are drafted in [[file:businessModel.org][businessModel.org]].
-- The decision analysis and validation plan are drafted in [[file:businessModel.org::*Validation plan][Validation plan]], with reviews at the end of January and March 2027.
+- The decision analysis is drafted in [[file:businessModel.org::*Decision analysis][Decision analysis]]; no validation plan or review dates are set.
 
 * Decisions
 
@@ -38,6 +39,7 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
 - The first hardware generation: appliance vendor, GPU and supplier contract terms.
   The GPU candidates, including reused RTX A4000 cards from stock, are in [[file:nativeCore.org::*Compute][Compute]] and chosen by [[file:nativeCore.org::*GPU qualification][GPU qualification]]; the chassis must fit all of them.
   Neousys Nuvo-10001GC-CN is under evaluation, pending its written confirmation of card length, power and connectors.
+- How SupMR reaches 美时's customers: our appliance, or a component inside 美时's scanner software, which changes the core's front end and the regulatory pathway.
 - Whether a hardware generation move at the start of a paid maintenance term is included in the term price or charged separately.
 - Initial sale price and paid maintenance term price, given the break-even prices in [[file:businessModel.org::*Break-even prices][Break-even prices]].
 
