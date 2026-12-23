@@ -31,6 +31,74 @@ It also lets one appliance run several products, and keeps one set of spares and
 The cost is a GPU in appliances that serve only SupSPECT, about 5,500 to 12,000 RMB per hardware generation depending on the card, or none for a reused RTX A4000, which is small against the 20-year cost per site in [[file:businessModel.org::*Full cost per site over 20 years][businessModel.org]].
 A CPU backend stays available for development and CI tests only, never for patient jobs.
 
+** Model keys and licenses are bound to the TPM
+
+The appliance protects its model keys and its license with the TPM 2.0 chip that the hardware specification requires.
+
+*** What a TPM is
+
+A TPM (Trusted Platform Module) is a small security processor defined by the Trusted Computing Group, standardized as ISO/IEC 11889.
+It is either a separate chip on the motherboard (discrete TPM) or firmware inside the CPU, such as Intel PTT, AMD fTPM or Microsoft Pluton.
+Its main abilities:
+
+- Keys that never leave it: a key created inside the TPM can be used through it, but cannot be read out as plain bytes.
+- Measured boot: firmware, bootloader and kernel are hashed into Platform Configuration Registers (PCRs) as the machine starts.
+- Sealing: data, such as a key, is encrypted so that only the same TPM can decrypt it, and only when the PCRs show the expected boot state.
+- Identity: each TPM has a unique endorsement key, so software can prove that it runs on one specific machine.
+
+*** How the core uses it
+
+- Envelope encryption of models: each model is encrypted with a data key, and the data key is wrapped by a key sealed in the TPM.
+  The core unseals it at start, decrypts the model into memory and GPU memory only, and never writes the decrypted model to disk.
+- Sealing policy: seal to the Secure Boot state (PCR 7) and to our signing key, not to exact kernel hashes, so a signed kernel or firmware update does not lock the key.
+- License binding: a license is signed by us and names a key held in the appliance's TPM; the core proves at start that it holds that key.
+  A copied disk therefore runs neither the model nor the license on another machine.
+- Recovery: the TPM is never the only copy of a secret.
+  The master keys stay in our offline key store, so after a TPM clear, a motherboard repair or a replacement appliance, we re-provision the new TPM and revoke the old license, as [[*Spares and preventive replacement][Spares and preventive replacement]] describes.
+- Development and CI use a software TPM simulator, such as ~swtpm~, so tests need no hardware.
+
+*** Limits
+
+- Root access on a running appliance can still read the decrypted model from memory, so controlled SSH and permission levels stay necessary.
+- A discrete TPM's bus can be probed by an attacker with physical access and lab equipment; encrypted TPM sessions reduce this, and a firmware TPM avoids the external bus.
+- A BIOS reset or some firmware updates clear the TPM, which the recovery step above covers; the supplier's notice of BIOS changes in [[*Supplier requirements][Supplier requirements]] lets us test them first.
+- The TPM protects keys and identity, not the model's design; contracts and model watermarking cover proof of copying.
+
+*** Alternatives considered
+
+- Key hidden in the software or a file:
+  - Pros: no hardware and no cost.
+  - Cons: anyone who copies the disk and reverse-engineers the binary gets the key, and a copied disk clones the license.
+  - Verdict: rejected.
+- USB license dongle, such as Thales Sentinel or 深思 Senseshield, common in China:
+  - Pros: mature licensing tools, and a license that moves between machines.
+  - Cons: about 100 to 500 RMB per unit, can be lost or pulled out, takes a USB port, ties us to one vendor's SDK and its lifetime over a 20-year service life, and the SDK becomes more SOUP.
+  - Verdict: rejected; moving a license is not needed, because a replacement appliance is re-provisioned anyway.
+- Online license server or cloud activation:
+  - Pros: instant revocation and usage metering.
+  - Cons: needs an internet connection, which many hospital networks do not allow, and conflicts with offline operation in [[*Cybersecurity file][Cybersecurity file]].
+  - Verdict: rejected as a requirement; offline activation by a signed license file is used instead.
+- Hardware fingerprint, such as MAC address, disk serial or CPU ID:
+  - Pros: free.
+  - Cons: easy to fake, breaks when a disk or network card is replaced, and protects no keys.
+  - Verdict: rejected as the main protection.
+- Hardware security module or smart-card token (PKCS#11):
+  - Pros: strong key storage.
+  - Cons: an extra device and cost per appliance, with no gain over the TPM for one appliance's keys.
+  - Verdict: rejected for appliances; suitable for our own offline key store.
+- Confidential computing, such as Intel TDX, AMD SEV-SNP or NVIDIA confidential computing:
+  - Pros: protects the model even from root on the appliance.
+  - Cons: needs server CPUs and data-center GPUs such as H100 or later, not the workstation GPUs in [[*Compute][Compute]]; Intel SGX is no longer offered on client CPUs.
+  - Verdict: rejected for now; reconsider if the hardware class changes.
+
+*** Why the TPM
+
+- It is already on almost every current motherboard or CPU, so it adds no hardware cost and no extra part to fail.
+- It is an open standard with open tooling, such as ~tpm2-tss~ and the Rust crate ~tss-esapi~, so it ties us to no vendor and carries across hardware generations.
+- It works fully offline.
+- With Secure Boot, it binds keys to both the machine and its trusted boot state, which a dongle or fingerprint cannot do.
+- It fits the replacement and decommissioning processes: re-provision the new appliance, revoke the old license, and wipe as [[*End of service][End of service]] describes.
+
 * Shared Native Core
 
 Both products reuse these parts unchanged:
@@ -40,7 +108,7 @@ Both products reuse these parts unchanged:
 - Crash-safe job queue: SQLite WAL, the reliability state machine from "SupCT Next", and a C-STORE response only after the input is saved.
 - DICOM receive, send and routing, with per-destination retries and C-ECHO checks.
 - Profile engine: profile selection from DICOM metadata, signed profiles, and locking the model and profile versions when a series starts.
-- Security: TPM, envelope encryption of models, signed licenses, signed upgrades, and controlled SSH.
+- Security: TPM, envelope encryption of models, signed licenses, signed upgrades, and controlled SSH; the TPM choice is explained in [[*Model keys and licenses are bound to the TPM][Model keys and licenses are bound to the TPM]].
 - Permission levels for hospital engineers, technical support and R&D.
 - Fail-safe rule: an unrecognized protocol is never enhanced, and originals still reach PACS.
 

@@ -30,6 +30,9 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
 - Inference runs on the GPU only, in every product, with no CPU inference path.
   See [[file:nativeCore.org::*Inference runs on the GPU only][Inference runs on the GPU only]].
 
+- Model keys and licenses are bound to the TPM, with master keys kept in our offline key store.
+  See [[file:nativeCore.org::*Model keys and licenses are bound to the TPM][Model keys and licenses are bound to the TPM]].
+
 * Pending decisions
 
 - Regulatory affairs confirms classification, pathway, claims and applicable standards for both products.
