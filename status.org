@@ -40,7 +40,8 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
 - Whether SupCT uses ONNX Runtime with the TensorRT execution provider or TensorRT through a C ABI, based on a benchmark; this departs from "SupCT Next" and needs the SupCT team's agreement.
 - The concrete support matrix: GPU generations, minimum driver, and bundled CUDA, cuDNN, TensorRT and ONNX Runtime versions.
 - The first hardware generation: appliance vendor, GPU and supplier contract terms.
-  The GPU candidates, including reused RTX A4000 cards from stock, are in [[file:nativeCore.org::*Compute][Compute]] and chosen by [[file:nativeCore.org::*GPU qualification][GPU qualification]]; the chassis must fit all of them.
+  The appliance has two levels: Level 1 without a supplied GPU, fitted with reused RTX A4000 or RTX 4000 Ada cards, and Level 2 with a new GPU; see [[file:nativeCore.org::*Appliance levels][Appliance levels]].
+  The GPU candidates are in [[file:nativeCore.org::*Compute][Compute]] and chosen by [[file:nativeCore.org::*GPU qualification][GPU qualification]]; the chassis must fit all of them.
   Neousys Nuvo-10001GC-CN is under evaluation, pending its written confirmation of card length, power and connectors.
 - How SupMR reaches 美时's customers: our appliance, or a component inside 美时's scanner software, which changes the core's front end and the regulatory pathway.
 - Whether a hardware generation move at the start of a paid maintenance term is included in the term price or charged separately.

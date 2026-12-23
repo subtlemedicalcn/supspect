@@ -118,7 +118,7 @@ They exclude initial R&D, first registration, sales and marketing, distributor m
 
 - Hardware per generation, bought at years 0, 5, 10 and 15:
   - Compact industrial PC or workstation with an RTX PRO 4000 Blackwell, ECC memory, an industrial NVMe and a second network card: 28,000.
-    A reused RTX A4000 from stock or an RTX PRO 2000 lowers this by about 6,000 to 11,600.
+    A Level 1 appliance with a reused card from stock lowers this by about 11,600, and an RTX PRO 2000 by about 6,000.
   - Build, operating system image and burn-in: 2,000.
   - Spares pool at 10 % of the hardware: 2,800.
 - Hardware maintenance per generation: a 5-year vendor on-site warranty at 3,000, and scheduled SSD and fan replacement at 1,000.
