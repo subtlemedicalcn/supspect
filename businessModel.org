@@ -117,7 +117,8 @@ They exclude initial R&D, first registration, sales and marketing, distributor m
 ** Cost assumptions
 
 - Hardware per generation, bought at years 0, 5, 10 and 15:
-  - Compact workstation with an RTX 4000 SFF Ada, ECC memory, an industrial NVMe and a second network card: 28,000.
+  - Compact industrial PC or workstation with an RTX PRO 4000 Blackwell, ECC memory, an industrial NVMe and a second network card: 28,000.
+    A reused RTX A4000 from stock or an RTX PRO 2000 lowers this by about 6,000 to 11,600.
   - Build, operating system image and burn-in: 2,000.
   - Spares pool at 10 % of the hardware: 2,800.
 - Hardware maintenance per generation: a 5-year vendor on-site warranty at 3,000, and scheduled SSD and fan replacement at 1,000.
@@ -203,7 +204,7 @@ At 100 sites, the initial sale reaches break-even at 170,550.
 
 - Nuclear medicine equipment in China grew quickly from 2019 to 2022, as the installed base figures show.
 - Changes to the large medical equipment configuration licensing in 2023 affect nuclear medicine and radiotherapy purchases, as the cited cn-healthcare article discusses; the effect on this business is unknown.
-- Compact 70 W GPUs such as the RTX 4000 SFF Ada now fit small appliances, which makes a headless appliance practical.
+- Compact industrial PCs now take full-height workstation GPUs of about 140 W, such as the RTX PRO 4000 Blackwell, which makes a headless appliance practical.
 
 * Decision analysis
 
@@ -212,7 +213,7 @@ It contains plans and judgments, not results; results go to [[*Validation eviden
 
 ** Decisions to make
 
-- Hardware platform: which 70 W GPU and which appliance supplier, with GPU inference for every product.
+- Hardware platform: which GPU from the candidates in [[file:nativeCore.org::*Compute][Compute]] and which appliance supplier, with GPU inference for every product.
   - Owner: R&D lead with procurement.
   - Why now: the platform specification and the cost per site depend on it, and supplier lead times are long.
   - Evidence needed: benchmarks on real series, GPU memory use on current sites, supplier quotes with lifecycle terms.
@@ -323,9 +324,9 @@ Tests that contact hospitals or partners, publish anything or spend money need a
 ** Test 6: platform benchmark and quotes
 
 - Assumption: 6 above.
-- Method: benchmark real CT, SPECT and MR series on an evaluation box with an RTX 4000 SFF Ada, with SupSPECT on both candle and ONNX Runtime; get quotes from a workstation maker and an industrial PC maker.
+- Method: benchmark real CT, SPECT and MR series on an RTX A4000 from stock, an RTX PRO 2000 and an RTX PRO 4000 Blackwell, renting cloud GPUs for cards not on hand, with SupSPECT on both candle and ONNX Runtime; test the chassis with the RTX A4000; get quotes from a workstation maker and industrial PC makers such as Neousys (Nuvo-10001GC-CN).
 - Measure: processing time per series after warm-up, peak GPU memory, sustained-load throttling, and quoted price with lifecycle terms.
-- Decision rule: if every product meets its time target and peak GPU memory stays below about 14 GB, the RTX 2000 Ada is acceptable, otherwise the RTX 4000 SFF Ada; choose the supplier whose quote meets the lifecycle terms in [[file:nativeCore.org::*Supplier requirements][Supplier requirements]] at the lowest cost.
+- Decision rule: apply [[file:nativeCore.org::*GPU qualification][GPU qualification]]; for new cards, if every product meets its time target and peak GPU memory stays below about 14 GB, buy the RTX PRO 2000, otherwise the RTX PRO 4000 Blackwell; ship reused RTX A4000 cards while the stock covers appliances and spares; choose the supplier whose chassis fits every candidate card and whose quote meets the lifecycle terms in [[file:nativeCore.org::*Supplier requirements][Supplier requirements]] at the lowest cost.
 - Cost and time: an evaluation unit and about 2 weeks.
 
 ** Review point

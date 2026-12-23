@@ -27,7 +27,7 @@ Profiles, the CLI, logs and DICOM output descriptions use the name ~mix~ and nev
 Every product runs inference on the GPU, and the appliance has no CPU inference path.
 One appliance configuration then serves every product, and each model is validated on one kind of backend instead of two.
 It also lets one appliance run several products, and keeps one set of spares and one supply contract.
-The cost is a GPU in appliances that serve only SupSPECT, about 10,000 RMB per hardware generation, which is small against the 20-year cost per site in [[file:businessModel.org::*Full cost per site over 20 years][businessModel.org]].
+The cost is a GPU in appliances that serve only SupSPECT, about 5,500 to 12,000 RMB per hardware generation depending on the card, or none for a reused RTX A4000, which is small against the 20-year cost per site in [[file:businessModel.org::*Full cost per site over 20 years][businessModel.org]].
 A CPU backend stays available for development and CI tests only, never for patient jobs.
 
 * Shared Native Core
@@ -153,17 +153,50 @@ Supply and lifecycle terms are in [[*Supplier requirements][Supplier requirement
 
 - Headless: no monitor, managed through the minimal TUI and ~subtlectl~.
 - At least 2 Ethernet ports that stay free with the GPU installed: one for the clinical network and one for the service network on a fixed IP.
-- No wireless: wireless slots stay empty, and wireless modules are not fitted.
 
 ** Compute
 
-- GPU: a 70 W low-profile NVIDIA card, Ampere generation or later.
-  - Default: RTX 4000 SFF Ada, 20 GB.
-  - Lower-cost option: RTX 2000 Ada, 16 GB, only if peak GPU memory on current sites stays below about 14 GB.
+- GPU: one NVIDIA professional workstation card (RTX PRO Blackwell, RTX Ada or RTX A series), Ampere generation or later, with at least 16 GB of GPU memory with ECC.
+  - Consumer GeForce cards are not accepted, because they lack ECC, change board revisions often and have short supply.
   - Every appliance has a GPU, including those that serve only SupSPECT.
-- GPU slot: fits a dual-width low-profile card, with PCIe Gen4 x4 or faster.
+  - Performance reference: RTX A4000, 16 GB, as [[*GPU qualification][GPU qualification]] describes.
+  - Candidate cards, chosen by [[*GPU qualification][GPU qualification]] (open):
+    - RTX A4000, 16 GB, 140 W, full-height single-slot, 6-pin power: reused from our own stock, not bought new, because it is near the end of its supply.
+      A reused card is inspected and tested before it ships, and we, not the appliance supplier, carry its warranty and spares.
+    - RTX PRO 4000 Blackwell, 24 GB, 140 W, full-height single-slot, 16-pin power: the direct successor of the RTX A4000 and above it on every specification.
+    - RTX PRO 4000 Blackwell SFF Edition, 24 GB, 70 W, low-profile dual-slot, powered from the slot.
+    - RTX PRO 2000 Blackwell, 16 GB, 70 W, low-profile dual-slot, powered from the slot: the lower-cost option, only if it meets every time target and peak GPU memory stays below about 14 GB.
+- GPU slot: one PCIe x16 slot, Gen3 or faster, that fits every candidate card:
+  - Full-height cards up to 241 mm long, and dual-slot width for the low-profile cards, with a full-height bracket.
+  - At least 150 W for the GPU, with both a 6-pin PCIe connector for the RTX A4000 and a 16-pin 12V-2x6 connector for the RTX PRO 4000, or a supplier-certified adapter.
+  - Cooling for a 140 W card under sustained load.
+- The supplier validates the exact GPU model in the exact chassis in writing, covering fit, power and cooling.
 - CPU: at least 6 cores for DICOM decoding, encoding and the job queue; prefer an embedded product line with long availability (minimum model open).
 - Memory: 32 GB ECC.
+
+** GPU qualification
+
+The specification promises outcomes and hard limits, not raw GPU figures, because TFLOPS and memory bandwidth do not predict speed across GPU generations.
+For example, the RTX PRO 2000 is below the RTX A4000 on FP32 TFLOPS and bandwidth, yet its newer Tensor cores may bring it close in FP16.
+
+The client-facing specification states:
+
+- Processing time per series for each product, after warm-up, for a stated series size (targets open).
+- At least 16 GB of GPU memory with ECC.
+- An NVIDIA professional workstation GPU, Ampere generation or later, from the validated list.
+- The reference configuration: the slowest validated card that ships.
+  The RTX A4000 serves as reference until the benchmark shows whether the RTX PRO 2000 is slower; if it is and it ships, it becomes the reference.
+
+A card joins the validated list when it passes every check:
+
+1. Its compute capability is in the support matrix, and the bundled CUDA, TensorRT and driver support it.
+2. It meets every product's time target on the reference series, after warm-up and under sustained load without throttling.
+3. Peak GPU memory stays below the set limit, such as about 14 GB on a 16 GB card.
+4. Outputs match the reference GPU within the stated tolerance, because TensorRT engines differ between GPUs.
+5. The supplier has validated it in the chassis in writing, as [[*Compute][Compute]] requires.
+
+A card that passes changes the validated list but not the client-facing specification.
+Each addition is still a hardware change recorded under design change control, as [[*Scope of the registered device][Scope of the registered device]] describes.
 
 ** Storage
 
@@ -185,7 +218,7 @@ Supply and lifecycle terms are in [[*Supplier requirements][Supplier requirement
 
 ** Power, environment and safety
 
-- AC power supply, or a DC adapter of about 150 to 180 W.
+- AC power supply, or a DC adapter of about 280 W, sized for a 140 W GPU and the CPU at full load with margin.
 - Safety certification to GB 4943.1 (IEC 62368-1) and CCC, for the appliance and any external adapter.
 - Installed outside the patient environment.
 - Operating temperature rated for the complete appliance with the GPU installed: at least 0 to 35 °C for air-conditioned rooms, and a wider range only for sites without air conditioning.
@@ -226,7 +259,8 @@ The plan reaches it through maintenance terms and planned hardware generations, 
 
 ** Supplier requirements
 
-The purchase contract for each generation requires:
+The purchase contract for each generation requires the following.
+They cover the GPU too when the supplier provides it, but not a reused RTX A4000 that we fit.
 
 - At least 5 years of supply of the exact configuration from the first purchase.
 - At least 6 months' notice of any component or BIOS change, with a sample for testing before the change ships.
@@ -238,6 +272,7 @@ The purchase contract for each generation requires:
 
 - Keep replacement appliances of about 5 to 10 % of the installed base for each generation, and size the last-time buy to cover every term still promised.
 - Keep spare SSDs, fans and power adapters, which wear out first.
+- Reserve spare RTX A4000 cards from our stock before assigning cards to new appliances, and ship new appliances with an RTX A4000 only while the stock covers both.
 - Replace SSDs and fans on a schedule based on wear data, such as SSD write endurance and fan hours, before they fail.
 - A replacement appliance restores the site configuration from the signed backup and rebuilds and validates its engine before it takes patient jobs.
 
