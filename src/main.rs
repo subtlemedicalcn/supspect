@@ -41,7 +41,7 @@ struct Args {
     #[arg(long, default_value_t = 16)]
     batch_size: usize,
 
-    /// Run on CPU even if CUDA support is compiled in.
+    /// Run on CPU instead of the GPU, for development and tests only, never for patient jobs.
     #[arg(long)]
     cpu: bool,
 }
@@ -57,7 +57,15 @@ fn main() -> Result<()> {
         .unwrap_or_else(|| format!("{input_name}_subtle_mix{:02}", (args.mix * 10.0).round() as u32));
     let output_dir = args.output.unwrap_or_else(|| input_dir.with_file_name(&description));
 
-    let device = if args.cpu { Device::Cpu } else { Device::cuda_if_available(0)? };
+    // Inference runs on the GPU only: without a usable GPU, fail instead of falling back to the CPU.
+    let device = if args.cpu {
+        Device::Cpu
+    } else {
+        Device::new_cuda(0).context(
+            "no usable CUDA GPU (build with --features cuda and check the NVIDIA driver); \
+             use --cpu only for development and tests",
+        )?
+    };
     let vb = VarBuilder::from_pth(&args.model, DType::F32, &device)
         .with_context(|| format!("loading {}", args.model.display()))?;
     let model = UNet2D::new(vb).context("model weights do not match UNet2D")?;
