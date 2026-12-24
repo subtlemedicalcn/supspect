@@ -166,7 +166,8 @@ impl Product for SupSpect {
 /// Names everything that changes SupSPECT's output, so output UIDs change exactly when the output can.
 pub fn output_salt(dose: DoseFraction, mix: f64, model: &Path) -> Result<String> {
     let bytes = std::fs::read(model).with_context(|| format!("reading {}", model.display()))?;
-    Ok(format!("supspect|{dose:?}|{mix}|{:x}", Sha256::digest(&bytes)))
+    let version = env!("CARGO_PKG_VERSION");
+    Ok(format!("supspect|{version}|{dose:?}|{mix}|{:x}", Sha256::digest(&bytes)))
 }
 
 /// Fail-safe gate: accept only what the model was validated on.

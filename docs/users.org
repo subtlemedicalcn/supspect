@@ -86,6 +86,7 @@ Results are identical either way.
 
 The appliance enhances it again and sends a result with the same identifiers as the first one.
 PACS then normally keeps a single copy, replacing or ignoring the repeat.
+If the appliance software was upgraded between the two sends, the second result gets new identifiers, and PACS shows both results.
 
 If two enhanced copies do appear, the appliance's settings changed between the two sends, such as the dose fraction or the model.
 They are two different results, and the newer one reflects the current settings.

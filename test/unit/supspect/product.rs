@@ -64,3 +64,15 @@ fn declines_what_the_model_was_not_validated_on() {
         assert!(err.contains(want), "expected {want:?} in {err:?}");
     }
 }
+
+#[test]
+fn output_salt_names_the_version_settings_and_model() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = dir.path().join("m.pth");
+    std::fs::write(&model, b"weights").unwrap();
+    let salt = output_salt(DoseFraction::Half, 0.3, &model).unwrap();
+    assert!(salt.contains(env!("CARGO_PKG_VERSION")), "{salt}");
+    assert_ne!(salt, output_salt(DoseFraction::Half, 0.4, &model).unwrap());
+    std::fs::write(&model, b"other weights").unwrap();
+    assert_ne!(salt, output_salt(DoseFraction::Half, 0.3, &model).unwrap());
+}
