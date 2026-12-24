@@ -1,0 +1,195 @@
+#+title: Subtle Native Core: appliance hardware
+#+options: toc:2 num:nil
+
+* Appliance hardware specification
+
+This is the specification of the first hardware generation, against which suppliers quote.
+A Chinese translation for suppliers is in [[file:hardware.zh.org][设备硬件规格（中文版）]]; change both together.
+Items marked "(open)" wait on a benchmark or a decision.
+Supply and lifecycle terms are in [[*Supplier requirements][Supplier requirements]], and the registered platform specification in [[file:regulatory.org::*Scope of the registered device][Scope of the registered device]].
+
+** Appliance levels
+
+The appliance comes in two levels that share the software, the operating system image and [[*GPU qualification][GPU qualification]]:
+
+- Level 1, Reuse: the supplier delivers the appliance without a GPU, and we fit a card reused from our old machines.
+  - It serves sites where price matters most, while our stock of old cards lasts.
+  - We inspect and test each reused card before it ships, and we, not the supplier, carry its warranty and spares, from the same stock.
+  - When the stock of a card model runs out, a failed card is replaced by a Level 2 card.
+- Level 2, Standard: the supplier delivers the complete appliance with a new GPU, and its warranty covers the whole appliance, GPU included.
+
+A SupECT Engine appliance is the Level 1 appliance without a card, as [[file:architecture/README.org::*Every product runs on the CPU or the GPU][Every product runs on the CPU or the GPU]] decides, so a GPU can be fitted later for another product.
+A cheaper chassis without a GPU slot is possible if SupECT Engine sells alone, at the cost of a third configuration (open).
+
+Prefer one chassis model for both levels, so that spares, the operating system image and the supplier contract are shared.
+A chassis that takes the Level 1 cards also takes every Level 2 card, as [[*Compute][Compute]] describes.
+
+** Minimum requirements
+
+A quote must meet every minimum; the subsections below give the full specification.
+
+- Storage: one M.2 NVMe of 1 TB.
+- Memory: 32 GB.
+- GPU:
+  - SupECT Engine: none.
+  - Level 1: none supplied; the chassis takes the reused cards listed in [[*Compute][Compute]].
+  - Level 2: a new card equivalent to an RTX A4000 or better, as [[*GPU qualification][GPU qualification]] defines.
+- Integrated graphics: a CPU with integrated graphics and a display output, not an "F" model.
+  It serves firmware setup, installation and recovery, also when the NVIDIA GPU fails, and keeps the console off the NVIDIA GPU.
+- Network: 2 Ethernet ports.
+- Security: TPM 2.0, discrete or firmware, enabled, with UEFI Secure Boot, as [[file:architecture/licensing.org][Licensing and model protection]] requires.
+- Operating system: Ubuntu 24.04 LTS or later.
+- Warranty: 5 years on site.
+- Budget:
+  - Level 1: without GPU (open).
+  - Level 2: 20,000 RMB for the complete appliance.
+
+The site check, ~subtle-core site-check --hardware-only~, tests a delivered appliance against these minimums and exits with an error if one is not met.
+It also checks GPU ECC and the clinical link speed; the SRE guide, ~docs/sre.org~ on ~feat/native-core~, describes every check.
+For a SupECT Engine appliance, ~--no-gpu~ skips the GPU checks.
+
+** Form and network
+
+- Headless: no monitor, managed through the minimal TUI and ~subtle-native~.
+- At least 2 Ethernet ports that stay free with the GPU installed:
+  - Clinical network: as fast as possible, preferably 2.5 GbE or faster, at least 1 GbE.
+  - Service network: on a fixed IP, at least 1 GbE.
+
+** Compute
+
+- GPU: one NVIDIA professional workstation card (RTX PRO Blackwell, RTX Ada or RTX A series), Ampere generation or later, with at least 16 GB of GPU memory with ECC.
+  - Consumer GeForce cards are not accepted, because they lack ECC, change board revisions often and have short supply.
+  - Appliances for SupCT and SupMR have a GPU; SupECT Engine appliances have none, as [[file:architecture/README.org::*Every product runs on the CPU or the GPU][Every product runs on the CPU or the GPU]] decides.
+  - Performance reference: RTX A4000, 16 GB, as [[*GPU qualification][GPU qualification]] describes.
+  - Level 1 reused cards, from our old machines, never bought new:
+    - RTX A4000, 16 GB, Ampere, 140 W, full-height single-slot, 241 mm, 6-pin power.
+    - RTX 4000 Ada Generation, 20 GB, Ada, 130 W, full-height single-slot, 241 mm, 16-pin power.
+    - Not accepted: Quadro RTX 4000, because it has 8 GB without ECC and is Turing, below the GPU minimum above (open, if the minimum should change for it).
+  - Level 2 new cards, chosen by [[*GPU qualification][GPU qualification]] (open):
+    - RTX PRO 4000 Blackwell, 24 GB, 140 W, full-height single-slot, 16-pin power: the direct successor of the RTX A4000 and above it on every specification.
+    - RTX PRO 4000 Blackwell SFF Edition, 24 GB, 70 W, low-profile dual-slot, powered from the slot.
+    - RTX PRO 2000 Blackwell, 16 GB, 70 W, low-profile dual-slot, powered from the slot: the lower-cost option, only if it meets every time target and peak GPU memory stays below about 14 GB.
+- GPU slot: one PCIe x16 slot, Gen3 or faster.
+  For Level 1, and for a chassis shared by both levels, it fits every card above:
+  - Full-height cards up to 241 mm long, and dual-slot width for the low-profile cards, with a full-height bracket.
+  - At least 150 W for the GPU, with both a 6-pin PCIe connector for the RTX A4000 and a 16-pin 12V-2x6 connector for the RTX 4000 Ada and RTX PRO 4000, or supplier-certified adapters.
+  - Cooling for a 140 W card under sustained load.
+  A Level 2-only chassis needs to fit only its chosen card.
+- The supplier validates the exact GPU model in the exact chassis in writing, covering fit, power and cooling.
+- CPU: at least 6 cores for DICOM decoding, encoding, the job queue and, on SupECT Engine appliances, inference; prefer an embedded product line with long availability (minimum model open).
+- Memory: 32 GB ECC.
+
+** GPU qualification
+
+The specification promises outcomes and hard limits, not raw GPU figures, because TFLOPS and memory bandwidth do not predict speed across GPU generations.
+For example, the RTX PRO 2000 is below the RTX A4000 on FP32 TFLOPS and bandwidth, yet its newer Tensor cores may bring it close in FP16.
+
+The client-facing specification states:
+
+- Processing time per series for each product, after warm-up, for a stated series size (targets open).
+- At least 16 GB of GPU memory with ECC.
+- An NVIDIA professional workstation GPU, Ampere generation or later, from the validated list.
+- The reference configuration: the slowest validated card that ships.
+  The RTX A4000 serves as reference until the benchmark shows whether the RTX PRO 2000 is slower; if it is and it ships, it becomes the reference.
+
+A card joins the validated list when it passes every check:
+
+1. Its compute capability is in the support matrix, and the bundled CUDA, TensorRT and driver support it.
+2. It meets every product's time target on the reference series, after warm-up and under sustained load without throttling.
+3. Peak GPU memory stays below the set limit, such as about 14 GB on a 16 GB card.
+4. Outputs match the reference GPU within the stated tolerance, because TensorRT engines differ between GPUs.
+5. The supplier has validated it in the chassis in writing, as [[*Compute][Compute]] requires.
+
+A card that passes changes the validated list but not the client-facing specification.
+Each addition is still a hardware change recorded under design change control, as [[file:regulatory.org::*Scope of the registered device][Scope of the registered device]] describes.
+
+** Storage
+
+- One M.2 NVMe of 1 TB, industrial grade, with power-loss protection and high write endurance, because the crash-safe queue depends on the disk.
+- A second NVMe as a mirror where the chassis allows it (open).
+  Without it, recovery relies on the configuration backup and a replacement appliance.
+
+** Software
+
+- Ubuntu Server 26.04 LTS with Ubuntu Pro.
+  Standard support runs to 2031, Ubuntu Pro extends security updates to 2036, and the Legacy add-on to 2038.
+- NVIDIA driver at or above the minimum in the support matrix, with the GPU libraries bundled as [[file:architecture/inference.org::*Only the driver comes from the host][Only the driver comes from the host]] describes (versions open).
+
+** Security
+
+- TPM 2.0, discrete or firmware (fTPM or Pluton), for model keys and licenses.
+- Secure Boot enabled.
+- Firmware setup protected by a password.
+
+** Power, environment and safety
+
+- AC power supply, or a DC adapter of about 280 W, sized for a 140 W GPU and the CPU at full load with margin.
+- Safety certification to GB 4943.1 (IEC 62368-1) and CCC, for the appliance and any external adapter.
+- Installed outside the patient environment.
+- Operating temperature rated for the complete appliance with the GPU installed: at least 0 to 35 °C for air-conditioned rooms, and a wider range only for sites without air conditioning.
+- No GPU throttling under sustained full load at the top of the rated temperature range, shown by the supplier's thermal test.
+
+** Warranty and service
+
+- 5-year on-site warranty, counted from installation acceptance where the supplier allows it, otherwise from purchase.
+- Nationwide on-site hardware service in every province where the product is sold, with the supplier's coverage list attached to the contract.
+- Service level: on-site next business day and parts replaced within 2 business days (open).
+- Keep-your-drive: a failed drive stays at the hospital, because it holds patient data.
+- After 5 years, paid maintenance in 5-year terms, as [[*Maintenance terms][Maintenance terms]] describes.
+
+* Hardware lifecycle
+
+The appliance aims at a service life of up to 20 years, which no single PC or GPU reaches.
+The plan reaches it through maintenance terms and planned hardware generations, while the software stays independent of the hardware.
+
+** Maintenance terms
+
+- Maintenance is guaranteed for the first 5 years from the installation acceptance date.
+- After that, the customer buys paid maintenance in 5-year terms, up to the end of the service life.
+- Each term, guaranteed or paid, covers hardware repair or replacement, spare parts, software updates and security patches.
+- Each paid term starts with a check of the installed hardware against the remaining support of its generation.
+  If the generation cannot be supported for the whole term, the term starts with a move to the current generation.
+  The commercial terms decide whether that move is included in the term price or charged separately.
+- Notify the customer at least 12 months before a term ends, with the renewal offer and any hardware move it needs.
+- A customer who does not renew gets a defined end of service, including the secure decommissioning described in [[*End of service][End of service]].
+
+** Hardware generations
+
+- A hardware generation is one appliance configuration in the platform specification, planned for 5 to 7 years of supply and support.
+- A 20-year service life therefore spans 2 to 4 generations.
+- Moving a site to a new generation is a planned change of the platform specification, as [[file:regulatory.org::*Scope of the registered device][Scope of the registered device]] describes.
+  The support matrix and the on-site engine validation in [[file:architecture/inference.org::*Engines built and validated on site][Engines built and validated on site]] keep each move a hardware swap and not a software redesign.
+- Introduce the next generation at least 1 year before the current one leaves supplier support, so both overlap in the field.
+- Prefer components from embedded or long-life product lines, such as embedded CPUs with 10-year availability, over consumer or laptop parts.
+
+** Supplier requirements
+
+The purchase contract for each generation requires the following.
+They cover the GPU too when the supplier provides it, as in Level 2, but not a reused card that we fit in Level 1.
+
+- At least 5 years of supply of the exact configuration from the first purchase.
+- At least 6 months' notice of any component or BIOS change, with a sample for testing before the change ships.
+- A last-time buy before the configuration ends.
+- Repair service and spare parts for at least 5 years after the last-time buy, so the guaranteed term of the last appliance sold is covered.
+- Compliance with [[*Appliance hardware specification][Appliance hardware specification]], including its thermal test, certification and service terms.
+
+** Spares and preventive replacement
+
+- Keep replacement appliances of about 5 to 10 % of the installed base for each generation, and size the last-time buy to cover every term still promised.
+- Keep spare SSDs, fans and power adapters, which wear out first.
+- Reserve spare reused cards of each model from our stock before assigning cards to new Level 1 appliances, and ship Level 1 appliances with a model only while the stock covers both.
+- Replace SSDs and fans on a schedule based on wear data, such as SSD write endurance and fan hours, before they fail.
+- A replacement appliance restores the site configuration from the signed backup and rebuilds and validates its engine before it takes patient jobs.
+
+** Software support horizon
+
+- Use Ubuntu LTS with Ubuntu Pro, which gives 10 years of security updates, and 12 with the Legacy add-on.
+  Move to the next LTS release within a hardware generation when its support ends sooner.
+- Track the NVIDIA driver branch that supports each GPU generation, and move sites off a GPU generation before new drivers drop it.
+- Keep the build toolchain for every generation still in service, so a security fix can ship to all of them.
+
+** End of service
+
+- Securely wipe patient data, configuration, license and model keys before an appliance leaves the site, and record the wipe.
+- Revoke the appliance's license and certificates.
+- Hand the customer a record of the wipe and of the last software version installed.

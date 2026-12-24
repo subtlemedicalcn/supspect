@@ -1,0 +1,138 @@
+#+title: Subtle Native Core: architecture
+#+options: toc:2 num:nil
+
+This document applies the "SupCT Next" design to both SupCT and SupSPECT.
+"SupCT Next" proposes a headless appliance with a native Rust runtime, a crash-safe streaming pipeline, profile-based post-processing, and layered model protection.
+The idea carries over to both products as one shared Native Core with two pipeline shapes, not as one design copied twice.
+SupMR uses the same core; its differences are in [[file:products.org::*SupMR on the Native Core][SupMR on the Native Core]].
+SupSPECT is part of the SupECT Engine product, together with SupPET; this document says SupSPECT where only the SPECT part is meant.
+General engineering practices for DICOM inference pipelines are in [[file:practices.org][the pipeline practices]] and are not repeated here.
+
+* Pages
+
+- This page: the decisions that shape every product, the parts the products share, and the gaps in "SupCT Next".
+- [[file:inference.org][Inference runtime]]: backends, GPU portability, warm-up and speed.
+- [[file:licensing.org][Licensing and model protection]]: the TPM and ~file~ key stores, model encryption and licenses.
+- [[file:packaging.org][Installation package]]: file layout, packages, the offline bundle and release signing.
+- [[file:products.org][Product differences]]: what differs between SupCT, SupSPECT and SupMR.
+- [[file:practices.org][Pipeline practices]]: general engineering practices for DICOM inference pipelines.
+
+Other readers have their own documents in ~docs/~:
+
+- [[file:../hardware.org][Appliance hardware]] and its [[file:../hardware.zh.org][Chinese translation]], for suppliers and SRE.
+- [[file:../regulatory.org][Regulatory work design]], for regulatory affairs and quality.
+- [[file:../product.org][Business model]], for decision-makers.
+- [[file:../sre.org][SRE guide]], [[file:../users.org][user guide]] and [[file:../release.org][release guide]].
+
+* Decisions
+
+These decisions apply to every product.
+The decision to bind model keys and licenses to the TPM is in [[file:licensing.org][Licensing and model protection]].
+
+** Mix is the weight of the input
+
+Both products define Mix with one formula:
+
+#+begin_example
+out = pred · (1 − mix) + low · mix
+#+end_example
+
+Here ~pred~ is the enhanced image, ~low~ is the input image, and ~mix~ is a value in [0, 1].
+A ~mix~ of 0 returns the pure enhanced image, and a ~mix~ of 1 returns the input unchanged.
+SupSPECT already uses this definition in ~crates/supspect/src/pipeline.rs~, so it needs no change.
+"SupCT Next" uses ~alpha~ as the weight of the enhanced image, so a SupCT value of ~alpha = 0.8~ becomes ~mix = 0.2~.
+Profiles, the CLI, logs and DICOM output descriptions use the name ~mix~ and never ~alpha~, so no profile can carry the opposite meaning.
+
+** Every product runs on the CPU or the GPU
+
+Every product supports both the CPU and the GPU, and its configuration chooses the policy: ~cpu~, ~auto~ (GPU, else CPU) or ~cuda~ (GPU or refuse to start).
+The CPU and the GPU must give results that meet the same acceptance criteria, so each product validates both.
+
+SupECT Engine defaults to ~cpu~, and its appliance has no GPU.
+SupECT Engine is the product on the registration certificate, covering SupSPECT and SupPET; it is sold as SupSPECT for now, at a factory price of about 100,000 RMB, so its hardware cost must stay low.
+Leaving out the GPU saves about 5,500 to 12,000 RMB per hardware generation, depending on the card, and allows a smaller chassis with a smaller power supply.
+
+- SupSPECT on the CPU, one perfusion series of 60 slices of 128 × 128, on one socket of a 2019 Xeon Silver 4210R at 2.4 GHz:
+  - 4 cores: 13.7 s; 6 cores: 11.2 s; 8 cores: 9.9 s; 10 cores: 9.2 s; 20 cores: 8.2 s; an RTX 3090 took 0.46 s.
+  - The times cover the whole command: model loading, inference and DICOM writing; memory peaked at about 0.65 GB.
+  - The CPU and GPU outputs were identical pixel for pixel.
+  - From scanner send to PACS receipt, the whole chain took 10.2 s on 20 cores.
+- Because of [[*Parallel routing at the hospital][Parallel routing at the hospital]], the originals never wait for the enhanced series, and one appliance at about 11 s per series handles about 300 series an hour, far more than a SPECT department sends.
+- SupPET's CPU time is not measured, because its model is not available yet.
+  A whole-body PET volume has about 15 to 30 times the voxels of a SPECT volume, so a model of SupSPECT's size would take a few minutes per study on the CPU (estimate).
+  Measure it before SupPET ships; if it is unacceptable, SupPET appliances get a GPU.
+- Measure the CPU of each quoted appliance with the site check's canary, because desktop CPUs differ from the server CPU measured here.
+
+SupCT and SupMR default to ~auto~ on an appliance with a GPU, as [[file:../hardware.org::*Compute][Compute]] specifies, because their volumes are large.
+When the GPU is not usable, they fall back to the CPU, slower, instead of stopping, if their CPU time is acceptable; otherwise the site sets ~cuda~ and jobs fail instead, as [[file:inference.org::*Backends and selection][Backends and selection]] describes.
+The fallback is never silent: the core logs it with the reason, and records the backend with each job.
+
+The costs:
+
+- Two appliance configurations, with and without a GPU, split spares and supply; one chassis for both keeps that small, as [[file:../hardware.org::*Appliance levels][Appliance levels]] describes.
+- A SupECT Engine appliance runs SupCT or SupMR only after a GPU is fitted.
+- Each product validates two backends.
+- The device is chosen once, when the service starts, so a GPU that fails later fails jobs until the service restarts.
+- The CUDA build loads the NVIDIA driver library when it starts, so it cannot fall back on a machine without the driver; SupECT Engine appliances use the CPU-only build.
+
+** Outputs keep the input's UID root and Image Type by default
+
+Output UIDs are derived from the input UID, so a job that runs again, after a resend or a crash, gives the same UIDs and PACS keeps one copy.
+Each output UID is a root followed by digits from a SHA-256 hash of the input UID and everything that produced the output: the product and its version, its settings and the model file.
+A different version, setting or model then gives different UIDs, so a UID never names two different outputs, as DICOM requires.
+An upgrade therefore gives a series processed both before and after it two copies in PACS.
+The Study Instance UID and the Frame of Reference UID are kept, so the output stays in the input's study and aligned with it.
+
+By default the root is the input UID's own root, its last component removed and shortened by whole components when needed to leave at least 20 hash digits, and the Image Type is the input's, such as =ORIGINAL\PRIMARY\TOMO\EMISSION=.
+Some scanners and viewers handle only series under their maker's root, such as a Philips Ingenia that refuses to print other series; Subtle Edge reuses the input root by default for the same reason.
+
+Subtle Medical's registered UID root, =1.2.826.0.1.3680043.10.221=, is our own root, shared with Subtle Edge and the Subtle apps.
+The SRE chooses it with ~uid_root = "subtle"~.
+The SRE can also set another organization's root, and set the Image Type's first two values, such as =DERIVED\SECONDARY=, keeping the rest.
+These settings are the ~[output]~ section of the service configuration and apply to every product.
+
+The cost is conformance: DICOM expects UIDs under the creating organization's root, and outputs marked =ORIGINAL\PRIMARY= do not say they were derived.
+Where the hospital or regulatory review requires it, the site sets ~uid_root = "subtle"~ and =DERIVED\SECONDARY=.
+Outputs marked DERIVED do not yet carry a Derivation Description or reference their source images.
+
+* Shared Native Core
+
+Both products reuse these parts unchanged:
+
+- Headless appliance form: no display, a clinical network port, a fixed-IP service port, Netplan network setup through a minimal TUI, and one CLI.
+  The program and its CLI are named ~subtle-native~, a neutral name, because they serve every product.
+- Crash-safe job queue: SQLite WAL, the reliability state machine from "SupCT Next", and a C-STORE response only after the input is saved.
+- DICOM receive, send and routing, with per-destination retries and C-ECHO checks.
+- Profile engine: profile selection from DICOM metadata, signed profiles, and locking the model and profile versions when a series starts.
+- Security: TPM, envelope encryption of models, signed licenses, signed upgrades, and controlled SSH; the TPM choice is explained in [[file:licensing.org][Licensing and model protection]].
+- Permission levels for hospital engineers, technical support and R&D.
+- Fail-safe rule: an unrecognized protocol is never enhanced, and originals still reach PACS.
+
+* Gaps in "SupCT Next" that affect both products
+
+** Parallel routing at the hospital
+
+The scanner sends to PACS and to the appliance in parallel as two destinations.
+The appliance is never placed in the path between scanner and PACS.
+Originals then reach PACS by design and not by code, and a failed appliance cannot block clinical work.
+
+** Output UIDs that survive a crash
+
+"SupCT Next" requires that recovery after a crash never creates a second copy of a series with different UIDs.
+The core meets it by deriving output UIDs from the input, as [[*Outputs keep the input's UID root and Image Type by default][Outputs keep the input's UID root and Image Type by default]] describes.
+
+** DICOM network layer risk
+
+The dicom-rs network layer, ~dicom-ul~, is less proven across vendors than DCMTK.
+Compressed transfer syntaxes such as JPEG 2000 need the matching features enabled.
+Add tests against real vendor scanners to the phase 1 proof of concept, next to the GPU benchmark.
+
+** Licensing of profiles
+
+Licenses name the profiles they allow, so a SupSPECT license cannot run CT profiles, as the [[file:licensing.org::*License file][license file]] lists.
+This also allows a combined product later, although CT and nuclear medicine are usually separate departments.
+
+** Regulatory work
+
+"SupCT Next" leaves registration out of its 12-week plan, but registration is likely the critical path.
+The [[file:../regulatory.org][regulatory work design]] plans that work.

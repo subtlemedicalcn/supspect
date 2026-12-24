@@ -3,7 +3,7 @@
 
 This guide is for the people who build, install, run and troubleshoot the Native Core appliance: Subtle field engineers and hospital IT.
 What clinical users see is in the [[file:users.org][user guide]].
-The design and the appliance hardware specification are in =nativeCore.org=.
+The design is in the [[file:architecture/README.org][architecture]], and the appliance hardware specification in [[file:hardware.org][hardware.org]].
 
 * How the service works
 
@@ -30,7 +30,7 @@ Which series it accepts is listed in the user guide under "Send a series".
 
 * Requirements
 
-- An appliance that meets the hardware specification in =nativeCore.org=.
+- An appliance that meets the hardware specification in [[file:hardware.org][hardware.org]].
 - Ubuntu 24.04 or later; the CPU build also runs on Ubuntu 20.04 and 22.04, for old machines.
 - For GPU processing: the NVIDIA driver and the CUDA 12.x runtime libraries (cuBLAS, cuRAND, cudart); CUDA 12.8 or later is needed for Blackwell cards.
 - To build: Rust with edition 2024 support and, for GPU builds, the CUDA 12.x toolkit.
@@ -209,7 +209,7 @@ Restrict who can reach the port with the firewall.
 
 ** Site check
 
-=subtle-native site-check= checks the machine against the minimum requirements in =nativeCore.org=, then checks the configured service and runs a canary job through it.
+=subtle-native site-check= checks the machine against the [[file:hardware.org::*Minimum requirements][minimum requirements]], then checks the configured service and runs a canary job through it.
 It reads only system information and a synthetic image, never patient data.
 Run it as the service user after installing and configuring, after any hardware change, and when a vendor delivers an appliance:
 

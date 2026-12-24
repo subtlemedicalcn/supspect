@@ -1,0 +1,101 @@
+#+title: Subtle Native Core: inference runtime
+#+options: toc:2 num:nil
+
+This page covers how both products run models across different hardware and how they make inference fast.
+General GPU resource limits, such as the bounded worker pool and OOM handling, are in [[file:practices.org][the pipeline practices]].
+
+* Backends and selection
+
+The core puts inference behind a trait, with one backend for each runtime: candle, ONNX Runtime and, if needed, TensorRT through a C ABI.
+With ONNX Runtime, the TensorRT and CUDA execution providers run the same ONNX model, so one backend covers every supported GPU.
+
+At startup the core reads the driver version, the GPU compute capability and the free GPU memory.
+It then tries, in order:
+
+1. A cached TensorRT engine that matches this machine.
+2. A newly built TensorRT engine, as described in [[*Engines built and validated on site][Engines built and validated on site]].
+3. The CUDA execution provider.
+4. The CPU, for a product configured to fall back or to run on the CPU, as [[file:README.org::*Every product runs on the CPU or the GPU][Every product runs on the CPU or the GPU]] decides, with an alert.
+5. Otherwise a clear failure of the job, with the reason.
+   The originals still reach PACS through parallel routing, and the core raises an alert.
+
+The core logs which backend it chose and why, and records it with each job.
+
+* Only the driver comes from the host
+
+The package ships the CUDA runtime, cuBLAS, cuDNN, TensorRT and ONNX Runtime libraries in its own directory, found through an ~$ORIGIN~ rpath.
+The host then needs only an NVIDIA driver at or above the minimum for the bundled CUDA major version, because of CUDA minor-version compatibility.
+For example, a package built with any CUDA 12.x runs on any driver from 525 on.
+
+The binary loads the GPU libraries at run time instead of linking them, through the ~load-dynamic~ feature of ~ort~ and the dynamic loading of ~cudarc~ under candle.
+The service therefore starts, answers C-ECHO and reports the problem when a machine has no GPU or a broken driver.
+
+If two CUDA major versions must be supported at the same time, the release ships one library bundle per major version and the installer picks one from the detected driver.
+
+Own CUDA kernels, including those of candle, are compiled as a fatbin with native code for every supported GPU generation, for example sm_75, sm_80, sm_86, sm_89, sm_90 and sm_120.
+The fatbin also carries PTX for the newest generation, so the driver can compile it for a future GPU.
+
+* Engines built and validated on site
+
+A TensorRT engine only runs on the GPU architecture and TensorRT version it was built for, so a release ships the ONNX model, pinned by its hash, and not engines.
+The appliance builds the engine on first start or at install.
+It caches the engine under a key made of the model hash, the GPU name and compute capability, the TensorRT version, the driver version and the precision.
+Any change in the key, such as a GPU swap or a driver upgrade, triggers a rebuild.
+The release also ships a TensorRT timing cache, which makes builds faster and kernel choices more repeatable.
+
+Where a build on site is not possible, TensorRT 8.6 and later offer two portable engine modes at some cost in speed:
+
+- Hardware compatibility (~AMPERE_PLUS~): one engine runs on Ampere and every later GPU.
+- Version compatibility: the engine keeps working with later TensorRT versions of the same major version, when the lean runtime ships with it.
+
+An engine built on site can choose different kernels than the engine that was tested, so its output can differ slightly.
+After each build the core runs the bundled golden cases, compares the output with the reference within the stated tolerances, and enables the engine only if it passes.
+The result goes into the audit log and the diagnostic bundle.
+This check is the per-site evidence that the configuration works, and it uses the same tolerances as the golden-data tests in [[file:../regulatory.org::*AI model lifecycle][AI model lifecycle]].
+
+* Warm-up
+
+The first inference on a new process is slow, because CUDA creates its context, loads modules lazily, deserializes the engine and picks kernels on first use.
+No patient job should pay that cost.
+
+- Inference runs in a resident worker process that keeps the model loaded between jobs.
+- At startup the worker loads the model, creates its execution contexts and buffers, and runs a few dummy inferences at every input shape it serves.
+- The service reports ready only after warm-up, but keeps receiving and queuing DICOM during warm-up, so nothing is lost.
+- The worker warms up again after an engine rebuild, a GPU reset or a worker restart.
+- The appliance enables GPU persistence mode, so the driver stays loaded when no process uses the GPU.
+- Warm-up time is a logged metric, and the core alerts when it grows.
+
+* Speed
+
+Each technique below must keep the output within the golden-data tolerances.
+A change of precision or of the model itself is a design change that needs verification before release, as [[file:../regulatory.org::*AI model lifecycle][AI model lifecycle]] describes.
+
+Precision and shapes:
+
+- Run FP16 where the golden cases pass, and FP32 elsewhere.
+  Use INT8 only with calibration and a separate validation for each model.
+- Keep input shapes fixed or few.
+  Pad inputs to the common size, for example 512 × 512 for CT and 128 × 128 for SPECT, and set the TensorRT optimization profile to that size.
+- Batch the work.
+  SupSPECT sends all slices of a volume to its 2D U-Net as one batch, and SupCT batches slices or windows up to the size that fits in GPU memory.
+
+GPU execution:
+
+- Capture the inference call in a CUDA graph to remove per-kernel launch overhead.
+  Both TensorRT and the CUDA execution provider of ONNX Runtime support this.
+- Run pre- and post-processing on the GPU, such as normalization, Gaussian smoothing and Mix, so data crosses the bus only once in each direction.
+  SupCT can use NPP for this.
+- Allocate GPU buffers and pinned host memory once at warm-up and reuse them for every job.
+- Use separate CUDA streams for copies and compute, so the next batch uploads while the current batch runs.
+
+Pipeline:
+
+- Overlap the stages: decode DICOM on CPU threads, infer on the GPU, and encode and send on CPU threads, each with a bounded queue between them.
+- For SupCT, start inference on slices while the rest of the series is still arriving, as [[file:products.org::*Job granularity][Job granularity]] describes.
+- Use more than one execution context per GPU only if profiling shows the GPU is idle between batches.
+
+Measurement:
+
+- Export per-stage latency for every job: queue wait, decode, upload, inference, download, post-processing, encode and send.
+- Profile with Nsight Systems before optimizing, and optimize the slowest stage first.
+- Run a fixed benchmark set in CI on every supported GPU generation, and fail the build on a speed regression beyond a set margin.

@@ -1,0 +1,53 @@
+#+title: Subtle Native Core: installation package
+#+options: toc:2 num:nil
+
+The service, ~subtle-native~, installs from Debian packages for Ubuntu, delivered in an offline bundle, because hospital networks usually have no internet.
+Subtle Edge also ships Debian packages, so field engineers know the process.
+
+* File layout
+
+The layout follows the Linux filesystem standard, so that program files, configuration and data each sit where Ubuntu and systemd expect them:
+
+- ~/opt/subtle/native/~: program files that only the packages change: ~bin/~, ~lib/~ for the bundled CUDA libraries, ~models/<product>/~ and ~share/~.
+- ~/etc/subtle/native/~: the site configuration ~config.toml~ and the license, owned by root and readable by the service.
+  Other Subtle products get their own directories in ~/etc/subtle/~.
+- ~/var/lib/subtle/native/~: the queue, the images, the appliance key of the ~file~ key store, and the CUDA kernel cache, readable only by the service user.
+- ~/opt/subtle/native/data~: a link to ~/var/lib/subtle/native~, for people used to one tree.
+
+The service unit keeps ~/opt~ read-only to the service and lets it write only to ~/var/lib/subtle/native~, which separates executable from writable files, as the cybersecurity file needs.
+Backing up ~/etc/subtle/native~ restores a site; the packages restore the rest.
+
+* Packages
+
+- ~subtle-native~: the CPU build, about 4 MB, for SupECT Engine appliances and machines without TPM 2.0.
+  It runs on Ubuntu 20.04 and later, because old machines still run 20.04: it is compiled against Ubuntu 20.04's C library and compressed with xz, which 20.04's package tools unpack.
+  Ubuntu 20.04's standard security updates ended in 2025, so an old machine on 20.04 needs Ubuntu Pro's extended security maintenance, which runs to 2030, or an upgrade.
+- ~subtle-native-cuda~ needs Ubuntu 24.04 or later, like every new appliance.
+- ~subtle-native-cuda~: the CUDA build, about 730 MB, with the CUDA libraries it needs in ~/opt/subtle/native/lib~, found through an ~$ORIGIN/../lib~ runpath; only the NVIDIA driver comes from the machine, as [[file:inference.org::*Only the driver comes from the host][Only the driver comes from the host]] decides.
+  The two packages conflict, so a machine has one of them.
+- ~subtle-native-model-<product>~: a product's model, released on its own schedule, because models are versioned separately for registration.
+- The license is a per-appliance file, not a package.
+
+The packages create the ~subtle~ system user and the two directories, and enable a hardened systemd unit that starts once ~config.toml~ exists and passes ~--check~.
+Removing or purging them keeps ~/etc/subtle/native~ and ~/var/lib/subtle/native~, because the data holds patient images under the site's retention rules.
+
+* Offline bundle
+
+~subtle-native_<version>.tar~ holds the packages, ~install.sh~ and ~SHA256SUMS~, which our signing key signs.
+~install.sh~ checks the files and the signature, installs the CUDA build only on a machine with a working NVIDIA GPU and TPM 2.0 and the CPU build otherwise, installs the model packages, and runs the hardware site check.
+An upgrade installs the new bundle the same way, and a rollback installs the previous bundle's packages.
+New appliances get our Ubuntu image, installed automatically with Secure Boot, which installs the same bundle, so one package serves new appliances and old machines.
+
+* Release signing
+
+Three separate keys protect releases and models, so each can be replaced without the others:
+
+- The release key, OpenPGP, signs each bundle's ~SHA256SUMS~, which ~install.sh~ verifies before anything else.
+  Its Ed25519 primary key only certifies, stays offline in two encrypted backups, and is what machines trust; a signing subkey on a hardware token expires every 2 years and is rotated over two releases.
+  New appliances get the public key in our Ubuntu image; another machine gets it from its first bundle after the field engineer confirms the fingerprint against the release record, and from then on installs only bundles that key signed.
+- The license key, Ed25519, signs licenses, with its public key built into ~subtle-native~ in two slots, current and next, for rotation.
+- The model data keys, AES-256, one per model version, as [[file:licensing.org][Licensing and model protection]] describes.
+
+All private keys stay in the offline key store, and each signature is recorded in the release record for traceability.
+The procedures are in the [[file:../release.org][release guide]].
+Some hospitals may ask for the Chinese SM2, SM3 and SM4 algorithms under 等保 assessments, so the license and signature formats name their algorithm (open: regulatory affairs confirms whether it is needed).

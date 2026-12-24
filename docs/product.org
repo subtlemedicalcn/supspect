@@ -5,7 +5,7 @@
 
 This document describes the business model of the incremental native-architecture business of Subtle Medical in China.
 The business sells AI image enhancement for nuclear medicine and radiology as software on a headless appliance, with maintenance over a service life of up to 20 years.
-The products are SupECT Engine, SupCT and SupMR, built on the shared Native Core in [[file:nativeCore.org][nativeCore.org]].
+The products are SupECT Engine, SupCT and SupMR, built on the shared Native Core that [[file:architecture/README.org][the architecture]] describes.
 SupECT Engine covers SupSPECT and SupPET on its registration certificate, but is packaged and sold as SupSPECT for now, at a factory price of about 100,000 RMB (reported).
 
 The scope is the new architecture: Rust or C native applications, and new dedicated hardware with two Ethernet networks and no monitor.
@@ -65,9 +65,9 @@ Evidence labels used below:
 
 - Image enhancement of low-dose or short acquisitions; SupSPECT supports dose fractions of 1/2, 1/4 and 1/8 (observed in the code).
 - Shorter scan time may matter more than dose to SPECT customers (hypothesis).
-- The first registered claim is image enhancement, and a low-dose or shorter-acquisition claim needs clinical evidence, as [[file:nativeCore.org::*Classification and pathway][Classification and pathway]] describes.
-- No disruption to clinical work: parallel routing to PACS and the appliance, and a fail-safe rule that originals always reach PACS (design, see [[file:nativeCore.org][nativeCore.org]]).
-- Long service life through maintenance terms and planned hardware generations, as [[file:nativeCore.org::*Hardware lifecycle][Hardware lifecycle]] describes.
+- The first registered claim is image enhancement, and a low-dose or shorter-acquisition claim needs clinical evidence, as [[file:regulatory.org::*Classification and pathway][Classification and pathway]] describes.
+- No disruption to clinical work: parallel routing to PACS and the appliance, and a fail-safe rule that originals always reach PACS (design, see [[file:architecture/README.org][the architecture]]).
+- Long service life through maintenance terms and planned hardware generations, as [[file:hardware.org::*Hardware lifecycle][Hardware lifecycle]] describes.
 - The value to the hospital in money, such as extra scans per day or less tracer, is not measured.
 
 ** Alternatives
@@ -106,7 +106,7 @@ Evidence labels used below:
 ** Key resources and capabilities
 
 - The Rust port of the SupSPECT inference pipeline works as a command-line tool (observed).
-- The Native Core, the inference runtime and the hardware lifecycle plan are designs, not yet built (observed in [[file:nativeCore.org][nativeCore.org]]).
+- The Native Core, the inference runtime and the hardware lifecycle plan are designs, not yet built (observed in [[file:architecture/README.org][the architecture]]).
 - Registration status of each product on the new architecture is unknown.
 
 * Commercial economics
@@ -198,7 +198,7 @@ At 100 sites, the initial sale reaches break-even at 170,550.
 ** SupECT Engine without a GPU
 
 The figures above assume a GPU in every appliance.
-SupECT Engine runs on the CPU, as [[file:nativeCore.org::*Every product runs on the CPU or the GPU][Every product runs on the CPU or the GPU]] decides, so its appliance has no card.
+SupECT Engine runs on the CPU, as [[file:architecture/README.org::*Every product runs on the CPU or the GPU][Every product runs on the CPU or the GPU]] decides, so its appliance has no card.
 Without the RTX PRO 4000 and its share of the spares pool, hardware falls by about 12,760 per generation, or 51,040 over 20 years.
 
 - First term: variable cost 97,790 instead of 110,550, so the initial sale at 100,000 has a contribution of about +2,210 per site instead of −10,550, before any shared cost.
@@ -225,7 +225,7 @@ It contains judgments, not results; results go to [[*Validation evidence][Valida
 
 ** Decisions to make
 
-- Hardware platform: which GPU from the candidates in [[file:nativeCore.org::*Compute][Compute]] for SupCT and SupMR, which appliance supplier, and whether SupECT Engine uses the same chassis without a card.
+- Hardware platform: which GPU from the candidates in [[file:hardware.org::*Compute][Compute]] for SupCT and SupMR, which appliance supplier, and whether SupECT Engine uses the same chassis without a card.
   - Owner: R&D lead with procurement.
   - Why now: the platform specification and the cost per site depend on it, and supplier lead times are long.
   - Evidence needed: benchmarks on real series, GPU memory use on current sites, supplier quotes with lifecycle terms.

@@ -1,0 +1,126 @@
+#+title: Subtle Native Core: product differences
+#+options: toc:2 num:nil
+
+* Product differences
+
+** Job granularity
+
+Each product declares how much data one inference job needs: ~Slice~, ~Window(n)~ or ~Volume~.
+The core schedules jobs from that declaration.
+
+SupCT uses ~Slice~ or ~Window(n)~, so it can stream: it processes slices as they arrive and sends results before the series is complete.
+
+SupSPECT uses ~Volume~, so streaming gives it almost nothing.
+A SPECT reconstruction usually arrives as one multi-frame NM instance, so one instance is already the whole volume.
+The pipeline also normalizes by the 99.5th percentile of the whole volume, so inference cannot start before every frame has arrived, even though the U-Net is 2D.
+SPECT volumes are small, about 128 × 128 × N, so the whole job takes seconds.
+
+** Inference backend and hardware
+
+Both products use the shared inference runtime described in [[file:inference.org][Inference runtime]].
+
+SupCT runs on the GPU with TensorRT, because its volumes and throughput are large.
+It starts with ONNX Runtime and its TensorRT execution provider, and moves to TensorRT through a C ABI, as "SupCT Next" proposes, only if a benchmark shows a gain worth the extra code.
+
+SupSPECT runs on the CPU with candle by default, and on the GPU with candle on CUDA where an appliance has one.
+Benchmark candle against ONNX Runtime, on the CPU and with the CUDA execution provider, on the same volumes before choosing its backend.
+
+** Image quality criteria
+
+SupCT follows AAPM TG-233: noise, NPS, TTF, low-contrast detectability, HU accuracy and z-axis consistency.
+
+SupSPECT uses nuclear medicine criteria instead:
+
+- Quantitative accuracy in counts, or in Bq/ml or SUV where the system is calibrated.
+- Contrast recovery.
+- CNR.
+- Phantom results, such as the Jaszczak phantom and the NEMA IEC body phantom.
+
+** Post-processing
+
+SupCT offers Gaussian smoothing, unsharp masking and Mix, as "SupCT Next" proposes.
+
+SupSPECT offers Gaussian or Butterworth smoothing and Mix, and leaves out sharpening at first.
+Sharpening risks quantitative bias in nuclear medicine images.
+
+** Low-dose claims
+
+SupCT plans dose reduction in phases: 30 %, then 50 %, then higher for specific protocols.
+
+In SPECT, a low dose can mean lower injected activity or a shorter acquisition.
+SupSPECT already supports dose fractions of 1/2, 1/4 and 1/8.
+A shorter scan time is often the stronger value for SPECT customers.
+
+** DICOM output
+
+Each product keeps its own output checklist, because the required modules differ.
+SupCT follows the "DICOM output integrity" list in "SupCT Next", including unchanged HU encoding and unchanged CTDIvol and DLP.
+SupSPECT must keep the NM-specific content correct: Energy Window, Detector and Rotation sequences, Frame Increment Pointer, Units, and the NM reconstruction modules.
+
+* SupMR on the Native Core
+
+SupMR runs on the same core as a third product crate, ~product-supmr~, and sells first through 美时, as [[file:../product.org][the business model]] describes.
+This section covers only what differs from the shared core and from SupCT and SupSPECT.
+The model's architecture, inputs and normalization are not recorded here yet, so every item that depends on them is marked "(open)" until the MR team confirms it.
+
+** MR delivery modes
+
+- Appliance: the same headless appliance and DICOM node as the other products, beside the scanner-to-PACS route.
+- Partner integration: 美时 may want SupMR inside its own scanner or console software, through an API or a packaged component, instead of a separate appliance (open).
+  The core then needs a second front end, such as a local gRPC or C ABI service, over the same queue, profile engine and inference runtime, so the pipeline stays one implementation.
+  Which mode 美时 wants decides the regulatory pathway too: a component inside 美时's registered device, or our own registered software, as [[file:../regulatory.org::*Scope of the registered device][Scope of the registered device]] describes.
+- Decide the mode with 美时 before the core's front-end interface is fixed.
+
+** MR job granularity
+
+- An MR study holds many series of different contrasts, such as T1, T2, FLAIR and DWI, so the core handles many small jobs per study instead of one large one.
+- A 2D model uses ~Slice~ or ~Window(n)~, and a model that normalizes over the whole series uses ~Volume~, as SupSPECT does (open).
+- Scanners usually send a series after its reconstruction ends, so streaming gains less than in SupCT, but jobs from earlier series can run while later series are still being acquired.
+
+** MR inputs
+
+- Accept classic MR Image Storage and Enhanced MR Image Storage.
+  Enhanced MR packs a whole series into one multi-frame instance with per-frame functional groups, so the reader takes geometry and acquisition parameters per frame.
+- Split multi-dimensional series into stacks the model can take: by b-value for DWI, by echo for multi-echo, and by temporal position for dynamic series.
+- Enhance only magnitude images.
+  Phase, real and imaginary images, localizers, and derived images such as ADC maps, MIPs and subtractions pass through unenhanced.
+- Matrix sizes vary from about 128 to over 1,024, so the inference runtime needs dynamic shapes, with TensorRT optimization profiles covering the sizes on the validated list.
+
+** MR profiles
+
+- Select the profile from DICOM metadata: manufacturer, field strength, scanning sequence, sequence variant, 2D or 3D acquisition, contrast weighting, protocol name and body part.
+- The fail-safe rule of the core applies: a series that matches no profile is never enhanced, and its original still reaches PACS.
+- Profiles also pick the model per contrast or field strength if the MR team trains more than one (open).
+
+** MR inference backend and hardware
+
+- SupMR uses the shared inference runtime, starting with ONNX Runtime and its TensorRT execution provider, as SupCT does.
+- Include MR series in any platform benchmark: a full routine study per site, with its largest matrix, to measure time per study and peak GPU memory on the candidate GPUs in [[file:../hardware.org::*Compute][Compute]].
+- Time targets for SupMR are per study and per series (open).
+
+** MR image quality criteria
+
+- SNR and CNR on clinical series and phantoms.
+- Sharpness and resolution, such as edge sharpness and high-contrast resolution.
+- The ACR MRI phantom tests: geometric accuracy, high-contrast resolution, slice thickness and position, uniformity, ghosting and low-contrast detectability.
+- No added or removed structures, checked by reader studies against the original series.
+- Unchanged quantitative values where they matter, such as ADC computed from enhanced DWI; until that is shown, profiles do not enhance series used for quantitative maps.
+
+** MR post-processing
+
+- Mix, as [[file:README.org::*Mix is the weight of the input][Mix is the weight of the input]] defines, and optional smoothing.
+- Sharpening only if the MR team validates it, because it can amplify noise and artifacts (open).
+
+** MR claims
+
+- MR uses no ionizing radiation, so the claim is shorter scan time, such as fewer averages or a lower acquired resolution, or better image quality at the same scan time, not lower dose.
+- Image quality uplift on lower-field scanners is a possible claim if 美时's systems need it (open).
+
+** MR DICOM output
+
+- Keep geometry unchanged: Image Position and Orientation (Patient), Pixel Spacing, Slice Thickness and Spacing Between Slices.
+- Keep acquisition parameters unchanged: repetition time, echo time, inversion time, flip angle, b-value, echo number and temporal position.
+- In Enhanced MR, keep the shared and per-frame functional groups consistent with the enhanced pixel data.
+- Give the output new Series and SOP Instance UIDs and a series description that names the enhancement, as [[file:README.org::*Outputs keep the input's UID root and Image Type by default][Outputs keep the input's UID root and Image Type by default]] describes.
+- Whether MR sites mark outputs =DERIVED\SECONDARY= and reference the original series is for the MR team to decide (open).
+- Keep rescale and windowing valid for the new pixel values.

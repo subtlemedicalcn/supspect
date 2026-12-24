@@ -1,7 +1,7 @@
 //! `subtle-native site-check`: does this machine meet the appliance's minimum requirements,
 //! and does the service work on it, end to end, as a canary before patient data arrives?
 //!
-//! The hardware thresholds follow "Minimum requirements" and "Compute" in nativeCore.org.
+//! The hardware thresholds follow "Minimum requirements" and "Compute" in docs/hardware.org.
 
 use std::collections::HashSet;
 use std::fmt;

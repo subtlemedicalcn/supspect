@@ -2,7 +2,7 @@
 #+options: toc:2 num:nil
 
 This guide is for the people who build, sign and publish Subtle Native Core releases.
-Installing a release is in the [[file:sre.org][SRE guide]], and the design is in =nativeCore.org=.
+Installing a release is in the [[file:sre.org][SRE guide]], and the design is in [[file:architecture/packaging.org::*Release signing][Release signing]].
 
 * How a release is protected
 
