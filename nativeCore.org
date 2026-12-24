@@ -44,15 +44,16 @@ The CUDA build loads the NVIDIA driver library when it starts, so it cannot fall
 ** Outputs keep the input's UID root and Image Type by default
 
 Output UIDs are derived from the input UID, so a job that runs again, after a resend or a crash, gives the same UIDs and PACS keeps one copy.
-Each output UID is a root followed by digits from a SHA-256 hash of the input UID and everything that produced the output: the product, its settings and the model file.
-A different setting or model then gives different UIDs, so a changed output is never mistaken for the old one.
+Each output UID is a root followed by digits from a SHA-256 hash of the input UID and everything that produced the output: the product and its version, its settings and the model file.
+A different version, setting or model then gives different UIDs, so a UID never names two different outputs, as DICOM requires.
+An upgrade therefore gives a series processed both before and after it two copies in PACS.
 The Study Instance UID and the Frame of Reference UID are kept, so the output stays in the input's study and aligned with it.
 
-By default the root is the input UID's own root, its last component removed, and the Image Type is the input's, such as =ORIGINAL\PRIMARY\TOMO\EMISSION=.
+By default the root is the input UID's own root, its last component removed and shortened by whole components when needed to leave at least 20 hash digits, and the Image Type is the input's, such as =ORIGINAL\PRIMARY\TOMO\EMISSION=.
 Some scanners and viewers handle only series under their maker's root, such as a Philips Ingenia that refuses to print other series; Subtle Edge reuses the input root by default for the same reason.
 
 Subtle Medical's registered UID root, =1.2.826.0.1.3680043.10.221=, is our own root, shared with Subtle Edge and the Subtle apps.
-The SRE chooses it with ~uid_root = "subtle"~, and it replaces an input root that leaves too little room for the hash digits.
+The SRE chooses it with ~uid_root = "subtle"~.
 The SRE can also set another organization's root, and set the Image Type's first two values, such as =DERIVED\SECONDARY=, keeping the rest.
 These settings are the ~[output]~ section of the service configuration and apply to every product.
 
