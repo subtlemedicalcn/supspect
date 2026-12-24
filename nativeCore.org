@@ -234,6 +234,20 @@ Removing or purging them keeps ~/etc/subtle/native~ and ~/var/lib/subtle/native~
 An upgrade installs the new bundle the same way, and a rollback installs the previous bundle's packages.
 New appliances get our Ubuntu image, installed automatically with Secure Boot, which installs the same bundle, so one package serves new appliances and old machines.
 
+** Release signing
+
+Three separate keys protect releases and models, so each can be replaced without the others:
+
+- The release key, OpenPGP, signs each bundle's ~SHA256SUMS~, which ~install.sh~ verifies before anything else.
+  Its Ed25519 primary key only certifies, stays offline in two encrypted backups, and is what machines trust; a signing subkey on a hardware token expires every 2 years and is rotated over two releases.
+  New appliances get the public key in our Ubuntu image; another machine gets it from its first bundle after the field engineer confirms the fingerprint against the release record, and from then on installs only bundles that key signed.
+- The license key, Ed25519, signs licenses, with its public key built into ~subtle-native~ in two slots, current and next, for rotation.
+- The model data keys, AES-256, one per model version, as [[*Model keys and licenses are bound to the TPM][Model keys and licenses are bound to the TPM]] describes.
+
+All private keys stay in the offline key store, and each signature is recorded in the release record for traceability.
+The procedures are in ~docs/release.org~ on ~feat/native-core~.
+Some hospitals may ask for the Chinese SM2, SM3 and SM4 algorithms under 等保 assessments, so the license and signature formats name their algorithm (open: regulatory affairs confirms whether it is needed).
+
 * Inference runtime
 
 This section covers how both products run models across different hardware and how they make inference fast.
