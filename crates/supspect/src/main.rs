@@ -45,7 +45,7 @@ struct Args {
     batch_size: usize,
 
     /// Where to run: the GPU, falling back to the CPU when no GPU is usable (auto), the GPU only, or the CPU only.
-    #[arg(long, value_enum, default_value_t = DeviceChoice::Auto)]
+    #[arg(long, value_enum, default_value_t = DeviceChoice::Cpu)]
     device: DeviceChoice,
 }
 

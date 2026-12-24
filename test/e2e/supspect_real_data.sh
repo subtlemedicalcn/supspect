@@ -24,7 +24,7 @@ port = $pacs_port
 [products.supspect]
 model = "$model"
 dose = "$dose"
-device = "${DEVICE:-auto}"
+device = "${DEVICE:-cpu}"
 TOML
 
 storescp -aet PACS -od "$work/pacs" "$pacs_port" & pacs=$!

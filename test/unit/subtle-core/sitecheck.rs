@@ -65,7 +65,7 @@ fn status_of(checks: &[Check], name: &str) -> Status {
 #[test]
 fn compliant_machine_passes_every_hardware_check() {
     let root = compliant();
-    let checks = hardware(&host(root.path(), Some(A4000), BANNER));
+    let checks = hardware(&host(root.path(), Some(A4000), BANNER), true);
     let not_passed: Vec<_> = checks.iter().filter(|c| c.status != Status::Pass).collect();
     assert!(not_passed.is_empty(), "{not_passed:#?}");
     assert_eq!(
@@ -81,7 +81,7 @@ fn missing_tpm_secure_boot_and_igpu_fail() {
     std::fs::remove_dir_all(p.join("sys/class/tpm")).unwrap();
     std::fs::write(p.join(SECURE_BOOT_VAR.trim_start_matches('/')), [6, 0, 0, 0, 0]).unwrap();
     std::fs::write(p.join("sys/bus/pci/devices/0000:00:02.0/vendor"), "0x1a03").unwrap();
-    let checks = hardware(&host(p, Some(A4000), BANNER));
+    let checks = hardware(&host(p, Some(A4000), BANNER), true);
     assert_eq!(status_of(&checks, "TPM 2.0"), Status::Fail);
     assert_eq!(status_of(&checks, "Secure Boot"), Status::Fail);
     assert_eq!(status_of(&checks, "Integrated graphics"), Status::Warn, "a BMC display is not CPU graphics");
@@ -145,4 +145,13 @@ fn report_fails_only_on_fail() {
     assert!(report(&warn));
     let fail = vec![check(HW, "x", Status::Fail, "")];
     assert!(!report(&fail));
+}
+
+#[test]
+fn cpu_only_appliance_skips_the_gpu_checks() {
+    let root = compliant();
+    let checks = hardware(&host(root.path(), None, BANNER), false);
+    assert_eq!(status_of(&checks, "NVIDIA GPU"), Status::Skip);
+    assert!(checks.iter().all(|c| c.status != Status::Fail), "{checks:#?}");
+    assert!(!checks.iter().any(|c| c.name == "GPU model"));
 }

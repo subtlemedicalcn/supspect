@@ -35,9 +35,9 @@ site-check:
 	LD_LIBRARY_PATH=$(CUDA_HOME)/lib64 $(BIN) site-check --config $(or $(CONFIG),/etc/subtle/core.toml)
 
 # The real model on a real series, after build-cuda or build-cpu:
-# make e2e-real-data MODEL=best_spect.pth INPUT=series.dcm WORK=/tmp/e2e DOSE=1/2 DEVICE=auto
+# make e2e-real-data MODEL=best_spect.pth INPUT=series.dcm WORK=/tmp/e2e DOSE=1/2 DEVICE=cpu
 e2e-real-data:
-	LD_LIBRARY_PATH=$(CUDA_HOME)/lib64 DEVICE=$(or $(DEVICE),auto) \
+	LD_LIBRARY_PATH=$(CUDA_HOME)/lib64 DEVICE=$(or $(DEVICE),cpu) \
 		test/e2e/supspect_real_data.sh $(MODEL) $(INPUT) $(WORK) $(or $(DOSE),1/2) $(BIN)
 
 clean:

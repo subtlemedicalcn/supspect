@@ -35,6 +35,9 @@ enum Cmd {
         /// Skip loading the model and the canary inference.
         #[arg(long)]
         skip_inference: bool,
+        /// The appliance has no GPU: skip the GPU checks when no configuration says otherwise.
+        #[arg(long)]
+        no_gpu: bool,
     },
 }
 
@@ -45,8 +48,8 @@ fn main() -> Result<()> {
         )
         .init();
     let args = Args::parse();
-    if let Some(Cmd::SiteCheck { hardware_only, skip_inference }) = args.command {
-        let ok = site_check(&args.config, hardware_only, skip_inference);
+    if let Some(Cmd::SiteCheck { hardware_only, skip_inference, no_gpu }) = args.command {
+        let ok = site_check(&args.config, hardware_only, skip_inference, no_gpu);
         std::process::exit(if ok { 0 } else { 1 });
     }
     let config = Config::load(&args.config)?;
@@ -71,12 +74,18 @@ fn main() -> Result<()> {
     bail!("service stopped unexpectedly")
 }
 
-fn site_check(config_path: &std::path::Path, hardware_only: bool, skip_inference: bool) -> bool {
+fn site_check(config_path: &std::path::Path, hardware_only: bool, skip_inference: bool, no_gpu: bool) -> bool {
     let host = sitecheck::Host::real();
     println!("Subtle Native Core site check");
-    let mut checks = sitecheck::hardware(&host);
+    let loaded = Config::load(config_path).and_then(|c| Ok((parse_products(&c)?, c)));
+    // A configuration decides whether a GPU is needed; without one, --no-gpu does.
+    let needs_gpu = match &loaded {
+        Ok((products, _)) => products.iter().any(ProductConfig::needs_gpu),
+        Err(_) => !no_gpu,
+    };
+    let mut checks = sitecheck::hardware(&host, needs_gpu);
     if !hardware_only {
-        match Config::load(config_path).and_then(|c| Ok((parse_products(&c)?, c))) {
+        match loaded {
             Ok((products, config)) => checks.extend(sitecheck::service(&config, &products, skip_inference, &host)),
             Err(e) => checks.push(sitecheck::Check {
                 group: "Service",
@@ -91,6 +100,15 @@ fn site_check(config_path: &std::path::Path, hardware_only: bool, skip_inference
 
 enum ProductConfig {
     SupSpect(SupSpectConfig),
+}
+
+impl ProductConfig {
+    /// Whether the product runs on a GPU, so the appliance must have one.
+    fn needs_gpu(&self) -> bool {
+        match self {
+            ProductConfig::SupSpect(c) => c.device != supspect::device::DeviceChoice::Cpu,
+        }
+    }
 }
 
 /// Products are installed by their `[products.<name>]` table; an unknown name is an error.

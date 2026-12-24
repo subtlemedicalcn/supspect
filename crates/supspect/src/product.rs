@@ -28,9 +28,14 @@ pub struct SupSpectConfig {
     pub mix: f64,
     #[serde(default = "default_batch")]
     pub batch_size: usize,
-    /// "auto" (the GPU, or the CPU when no GPU is usable), "cuda" or "cpu".
-    #[serde(default)]
+    /// "cpu" (default: SupECT Engine appliances have no GPU), "auto" (the GPU, or the CPU when no GPU is
+    /// usable) or "cuda".
+    #[serde(default = "default_device")]
     pub device: DeviceChoice,
+}
+
+fn default_device() -> DeviceChoice {
+    DeviceChoice::Cpu
 }
 
 fn default_mix() -> f64 {

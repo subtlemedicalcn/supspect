@@ -76,3 +76,11 @@ fn output_salt_names_the_version_settings_and_model() {
     std::fs::write(&model, b"other weights").unwrap();
     assert_ne!(salt, output_salt(DoseFraction::Half, 0.3, &model).unwrap());
 }
+
+#[test]
+fn supspect_runs_on_the_cpu_unless_configured() {
+    let c: SupSpectConfig = toml::from_str("model = \"m.pth\"\ndose = \"1/2\"").unwrap();
+    assert_eq!(c.device, DeviceChoice::Cpu);
+    let c: SupSpectConfig = toml::from_str("model = \"m.pth\"\ndose = \"1/2\"\ndevice = \"auto\"").unwrap();
+    assert_eq!(c.device, DeviceChoice::Auto);
+}

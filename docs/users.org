@@ -2,6 +2,7 @@
 #+options: toc:nil num:nil
 
 This guide is for the people who send SPECT series to SupSPECT and read the results: technologists, radiologists and PACS administrators.
+SupSPECT is the SPECT part of the SupECT Engine product.
 Installing and running the appliance is in the [[file:sre.org][SRE guide]].
 
 * What SupSPECT does
@@ -63,10 +64,10 @@ The digits after =_subtle_mix= show how much of the original image is blended ba
 It usually arrives within a few seconds of the last image being sent:
 
 - the appliance first waits for a short quiet period, 5 seconds by default, to be sure the series is complete,
-- enhancement then takes about half a second on the appliance's GPU,
+- enhancement then takes about 10 seconds on the appliance's CPU, or about half a second on an appliance with a GPU,
 - the result is then sent to PACS.
 
-If the appliance's GPU is unavailable, the appliance keeps working on its CPU, and enhancement takes about 10 seconds instead.
+If an appliance's GPU is unavailable, the appliance keeps working on its CPU at the slower speed.
 Results are identical either way.
 
 * Limitations of this version
@@ -103,5 +104,5 @@ This version does not delete them automatically, so your IT team removes them on
 
 ** Why did one result take longer than usual?
 
-The appliance runs on its CPU when its GPU is unavailable, which takes about 10 seconds instead of half a second.
+On an appliance with a GPU, the appliance runs on its CPU when its GPU is unavailable, which takes about 10 seconds instead of half a second.
 The result is the same; tell your IT team so they can check the GPU.

@@ -33,6 +33,8 @@ const MIN_DRIVER_CUDA: (u32, u32) = (12, 8);
 const MIN_FREE_BYTES: u64 = 100_000_000_000;
 /// Slices of the synthetic canary volume.
 const CANARY_FRAMES: usize = 64;
+/// Canary time on the CPU above which the CPU is a warning; 6 cores of a 2019 Xeon Silver take about 11 s.
+const MAX_CPU_CANARY: std::time::Duration = std::time::Duration::from_secs(30);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
@@ -107,10 +109,14 @@ impl Host {
     }
 }
 
-/// Every hardware and platform check from the minimum requirements.
-pub fn hardware(host: &Host) -> Vec<Check> {
+/// Every hardware and platform check from the minimum requirements; the GPU checks only when `needs_gpu`.
+pub fn hardware(host: &Host, needs_gpu: bool) -> Vec<Check> {
     let mut out = vec![os(host), cpu(host), memory(host), ecc_memory(host), nvme(host), igpu(host)];
-    out.extend(gpu(host));
+    if needs_gpu {
+        out.extend(gpu(host));
+    } else {
+        out.push(check(GPU, "NVIDIA GPU", Status::Skip, "not needed: every product runs on the CPU"));
+    }
     out.extend([tpm(host), secure_boot(host)]);
     out.extend(ethernet(host));
     out
@@ -519,8 +525,12 @@ fn supspect_canary(c: &supspect::product::SupSpectConfig, config: &Config) -> Ch
             format!("{CANARY_FRAMES} slices of 128x128 enhanced in {t:.2?} on the GPU"),
         ),
         Ok(t) => {
-            let why = product.fallback().unwrap_or("device is set to cpu");
-            check(SERVICE, name, Status::Warn, format!("{CANARY_FRAMES} slices enhanced in {t:.2?} on the CPU: {why}"))
+            let detail = format!("{CANARY_FRAMES} slices of 128x128 enhanced in {t:.2?} on the CPU");
+            match product.fallback() {
+                Some(why) => check(SERVICE, name, Status::Warn, format!("{detail}: {why}")),
+                None if t <= MAX_CPU_CANARY => check(SERVICE, name, Status::Pass, detail),
+                None => check(SERVICE, name, Status::Warn, format!("{detail}; at most {MAX_CPU_CANARY:?} expected")),
+            }
         }
         Err(e) => check(SERVICE, name, Status::Fail, format!("{e:#}")),
     }

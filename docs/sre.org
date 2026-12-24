@@ -25,7 +25,7 @@ A series moves through these states in the queue:
 - =sending=: outputs are waiting to reach every destination;
 - =done=, =skipped= (no product accepted it) or =failed=: final, until an instance of the same series arrives again, which starts it over.
 
-SupSPECT is currently the only product.
+SupSPECT, the SPECT part of the SupECT Engine product, is currently the only product.
 Which series it accepts is listed in the user guide under "Send a series".
 
 * Requirements
@@ -42,7 +42,7 @@ Which series it accepts is listed in the user guide under "Send a series".
 Run every task through the =Makefile= at the repository root:
 
 - =make build-cuda= builds =target/release/subtle-core= with CUDA;
-- =make build-cpu= builds it without CUDA, for a machine without the NVIDIA driver;
+- =make build-cpu= builds it without CUDA, for a machine without the NVIDIA driver, such as a SupECT Engine appliance without a GPU;
 - =make test= runs the unit and end-to-end tests, which need neither a GPU nor the model;
 - =make lint= checks formatting and runs clippy.
 
@@ -163,16 +163,17 @@ A product is installed by adding its table; an unknown product name is an error.
 - =dose=, required: the site's low-dose protocol as a fraction of the standard dose, ="1/2"=, ="1/4"= or ="1/8"=.
 - =mix=, default 0.3: how much of the input is blended into the output, from 0 to 1.
 - =batch_size=, default 16: slices per inference batch; lower it if the GPU runs out of memory.
-- =device=, default ="auto"=: where inference runs.
+- =device=, default ="cpu"=: where inference runs.
 
 =device= takes three values:
 
+- ="cpu"= always uses the CPU;
 - ="auto"= uses the first GPU, and falls back to the CPU with a warning when no GPU is usable or the GPU cannot load the model;
-- ="cuda"= uses the first GPU, and the service refuses to start without one;
-- ="cpu"= always uses the CPU.
+- ="cuda"= uses the first GPU, and the service refuses to start without one.
 
-The CPU gives identical results but is slower: in testing, one series took 0.46 seconds on an RTX 3090 and 8.7 seconds on the CPU.
-Use ="auto"= to keep the service working through a GPU failure, and ="cuda"= where a slow appliance is worse than a stopped one.
+SupSPECT defaults to the CPU because SupECT Engine appliances have no GPU.
+The CPU gives identical results but is slower: one series of 60 slices took 11.2 seconds on 6 cores of a 2019 Xeon Silver 4210R, 8.2 seconds on 20 cores, and 0.46 seconds on an RTX 3090.
+On an appliance with a GPU, use ="auto"= to keep the service working through a GPU failure, and ="cuda"= where a slow appliance is worse than a stopped one.
 The service chooses the device once, at start: a GPU that fails later fails jobs until the service restarts.
 
 * Connect to the hospital network
@@ -194,10 +195,11 @@ It reads only system information and a synthetic image, never patient data.
 Run it as the service user after installing and configuring, after any hardware change, and when a vendor delivers an appliance:
 
 #+begin_src sh
-sudo -u subtle env LD_LIBRARY_PATH=/usr/local/cuda-12.8/lib64 /opt/subtle/bin/subtle-core site-check --config /etc/subtle/core.toml
+sudo -u subtle /opt/subtle/bin/subtle-core site-check --config /etc/subtle/core.toml
 #+end_src
 
-From the repository, =make site-check CONFIG=/etc/subtle/core.toml= does the same after =make build-cuda=.
+A CUDA build also needs =env LD_LIBRARY_PATH=/usr/local/cuda-12.8/lib64= before the program.
+From the repository, =make site-check CONFIG=/etc/subtle/core.toml= does the same after =make build-cpu= or =make build-cuda=.
 
 Each check prints PASS, WARN, FAIL or SKIP with what it found, and a summary line ends the report.
 The command exits with 1 when any check fails, and with 0 otherwise, warnings included.
@@ -209,7 +211,7 @@ The hardware and platform checks:
 - Memory: at least 30 GiB usable, which 32 GB installed provides.
 - ECC memory: an active ECC memory controller; a warning when the kernel does not show one, which =sudo dmidecode -t memory= can settle.
 - NVMe storage: an NVMe drive of 1 TB.
-- Integrated graphics: an Intel or AMD display controller besides the NVIDIA GPU; a server management controller, such as ASPEED, is only a warning.
+- Integrated graphics: an Intel or AMD display controller besides any NVIDIA GPU; a server management controller, such as ASPEED, is only a warning.
 - GPU model: a professional card, not GeForce or TITAN.
 - GPU memory: at least 16 GB.
 - GPU architecture: Ampere, compute capability 8.0, or later.
@@ -221,7 +223,10 @@ The hardware and platform checks:
 - Clinical link speed: the fastest link at 2.5 GbE or more; 1 GbE is a warning and slower is a failure.
   It measures the speed negotiated with the switch, so connect the clinical network first.
 
-The GPU checks look at the first GPU, which the service uses.
+The GPU checks, from GPU model to NVIDIA driver, run only when the appliance needs a GPU, and look at the first GPU, which the service uses.
+The configuration decides: a GPU is needed when any product has =device= set to ="auto"= or ="cuda"=.
+Without a configuration, the GPU checks run unless =--no-gpu= is given.
+When they do not run, the report shows =SKIP NVIDIA GPU=.
 
 The service checks:
 
@@ -230,12 +235,14 @@ The service checks:
 - DICOM port: free for the service, or the service is already running there and answers C-ECHO.
 - Each destination: answers C-ECHO with the appliance's AE title.
 - SupSPECT canary: the model loads on the configured device and enhances a synthetic volume of 64 slices of 128 by 128.
-  On the CPU it is a warning, with the reason the GPU was not used.
-  In testing it took 0.25 seconds on an RTX 3090 and 8.7 seconds on the CPU.
+  With =device = "cpu"=, it passes within 30 seconds and is a warning above.
+  When ="auto"= fell back to the CPU, it is a warning, with the reason the GPU was not used.
+  In testing it took 8.7 seconds on the CPU, on 20 cores of a Xeon Silver 4210R, and 0.25 seconds on an RTX 3090.
 
 Two options narrow the check:
 
 - =--hardware-only= skips the service checks, for an appliance not configured yet, such as one a vendor delivers.
+- =--no-gpu= skips the GPU checks when no configuration is found, for a SupECT Engine appliance without a GPU: =site-check --hardware-only --no-gpu=.
 - =--skip-inference= skips the canary, which loads the model and takes GPU memory while the service runs.
 
 ** Real-data test
@@ -243,9 +250,11 @@ Two options narrow the check:
 =make e2e-real-data= sends a real series through the whole chain on one machine, with DCMTK playing the scanner and PACS:
 
 #+begin_src sh
-make build-cuda
-make e2e-real-data MODEL=/opt/subtle/models/best_spect.pth INPUT=/path/to/series.dcm WORK=/tmp/e2e DOSE=1/2 DEVICE=auto
+make build-cpu
+make e2e-real-data MODEL=/opt/subtle/models/best_spect.pth INPUT=/path/to/series.dcm WORK=/tmp/e2e DOSE=1/2
 #+end_src
+
+=DEVICE= sets =device= in the test's configuration, default =cpu=; on an appliance with a GPU, use =make build-cuda= and =DEVICE=auto=.
 
 It prints the time from the scanner's send to PACS receipt and the service log.
 The enhanced instance is in =/tmp/e2e/pacs=.
@@ -371,6 +380,7 @@ These are not faults: SupSPECT only accepts the series listed in the user guide.
 
 ** The service runs on the CPU
 
+This section applies when =device= is ="auto"=; with the default ="cpu"=, running on the CPU is intended.
 The start log shows =device=Cpu= and a warning with the reason.
 
 1. Check the GPU: =nvidia-smi= should list it with no errors.
