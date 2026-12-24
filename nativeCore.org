@@ -215,7 +215,10 @@ Backing up ~/etc/subtle/native~ restores a site; the packages restore the rest.
 
 ** Packages
 
-- ~subtle-native~: the CPU build, about 7 MB, for SupECT Engine appliances and machines without TPM 2.0.
+- ~subtle-native~: the CPU build, about 4 MB, for SupECT Engine appliances and machines without TPM 2.0.
+  It runs on Ubuntu 20.04 and later, because old machines still run 20.04: it is compiled against Ubuntu 20.04's C library and compressed with xz, which 20.04's package tools unpack.
+  Ubuntu 20.04's standard security updates ended in 2025, so an old machine on 20.04 needs Ubuntu Pro's extended security maintenance, which runs to 2030, or an upgrade.
+- ~subtle-native-cuda~ needs Ubuntu 24.04 or later, like every new appliance.
 - ~subtle-native-cuda~: the CUDA build, about 730 MB, with the CUDA libraries it needs in ~/opt/subtle/native/lib~, found through an ~$ORIGIN/../lib~ runpath; only the NVIDIA driver comes from the machine, as [[*Only the driver comes from the host][Only the driver comes from the host]] decides.
   The two packages conflict, so a machine has one of them.
 - ~subtle-native-model-<product>~: a product's model, released on its own schedule, because models are versioned separately for registration.
