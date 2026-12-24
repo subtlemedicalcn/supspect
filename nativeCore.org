@@ -41,6 +41,25 @@ The cost is a second backend to validate for each product that falls back: its C
 The device is chosen once, when the service starts, so a GPU that fails later fails jobs until the service restarts.
 The CUDA build loads the NVIDIA driver library when it starts, so it cannot fall back on a machine without the driver; a CPU-only build serves that case.
 
+** Outputs keep the input's UID root and Image Type by default
+
+Output UIDs are derived from the input UID, so a job that runs again, after a resend or a crash, gives the same UIDs and PACS keeps one copy.
+Each output UID is a root followed by digits from a SHA-256 hash of the input UID and everything that produced the output: the product, its settings and the model file.
+A different setting or model then gives different UIDs, so a changed output is never mistaken for the old one.
+The Study Instance UID and the Frame of Reference UID are kept, so the output stays in the input's study and aligned with it.
+
+By default the root is the input UID's own root, its last component removed, and the Image Type is the input's, such as =ORIGINAL\PRIMARY\TOMO\EMISSION=.
+Some scanners and viewers handle only series under their maker's root, such as a Philips Ingenia that refuses to print other series; Subtle Edge reuses the input root by default for the same reason.
+
+Subtle Medical's registered UID root, =1.2.826.0.1.3680043.10.221=, is our own root, shared with Subtle Edge and the Subtle apps.
+The SRE chooses it with ~uid_root = "subtle"~, and it replaces an input root that leaves too little room for the hash digits.
+The SRE can also set another organization's root, and set the Image Type's first two values, such as =DERIVED\SECONDARY=, keeping the rest.
+These settings are the ~[output]~ section of the service configuration and apply to every product.
+
+The cost is conformance: DICOM expects UIDs under the creating organization's root, and outputs marked =ORIGINAL\PRIMARY= do not say they were derived.
+Where the hospital or regulatory review requires it, the site sets ~uid_root = "subtle"~ and =DERIVED\SECONDARY=.
+Outputs marked DERIVED do not yet carry a Derivation Description or reference their source images.
+
 ** Model keys and licenses are bound to the TPM
 
 The appliance protects its model keys and its license with the TPM 2.0 chip that the hardware specification requires.
@@ -262,6 +281,9 @@ A quote must meet every minimum; the subsections below give the full specificati
   - Level 1: without GPU (open).
   - Level 2: 20,000 RMB for the complete appliance.
 
+The site check, ~subtle-core site-check --hardware-only~, tests a delivered appliance against these minimums and exits with an error if one is not met.
+It also checks GPU ECC and the clinical link speed; the SRE guide, ~docs/sre.org~ on ~feat/native-core~, describes every check.
+
 ** Form and network
 
 - Headless: no monitor, managed through the minimal TUI and ~subtlectl~.
@@ -391,6 +413,9 @@ Each addition is still a hardware change recorded under design change control, a
 - 预算：
   - 等级 1：不含 GPU（待定）。
   - 等级 2：整机 20,000 元。
+
+现场检查工具 ~subtle-core site-check --hardware-only~ 按以上最低要求检查交付的设备，有任何一项不满足即报错退出。
+它还检查 GPU ECC 和临床网口速率；每项检查见 ~feat/native-core~ 分支上的 SRE 指南 ~docs/sre.org~。
 
 ** 形态与网络
 
@@ -658,7 +683,8 @@ The model's architecture, inputs and normalization are not recorded here yet, so
 - Keep geometry unchanged: Image Position and Orientation (Patient), Pixel Spacing, Slice Thickness and Spacing Between Slices.
 - Keep acquisition parameters unchanged: repetition time, echo time, inversion time, flip angle, b-value, echo number and temporal position.
 - In Enhanced MR, keep the shared and per-frame functional groups consistent with the enhanced pixel data.
-- Mark the output as derived, with a new Series Instance UID, a series description that names the enhancement, and the original series referenced.
+- Give the output new Series and SOP Instance UIDs and a series description that names the enhancement, as [[*Outputs keep the input's UID root and Image Type by default][Outputs keep the input's UID root and Image Type by default]] describes.
+- Whether MR sites mark outputs =DERIVED\SECONDARY= and reference the original series is for the MR team to decide (open).
 - Keep rescale and windowing valid for the new pixel values.
 
 * Gaps in "SupCT Next" that affect both products
@@ -671,9 +697,8 @@ Originals then reach PACS by design and not by code, and a failed appliance cann
 
 ** Output UIDs that survive a crash
 
-SupSPECT currently creates random UUID-based UIDs (~generate_uid~ in ~src/dicom_io.rs~).
 "SupCT Next" requires that recovery after a crash never creates a second copy of a series with different UIDs.
-Derive output UIDs from the input UID plus the model and profile versions, or save them on first creation and reuse them.
+The core meets it by deriving output UIDs from the input, as [[*Outputs keep the input's UID root and Image Type by default][Outputs keep the input's UID root and Image Type by default]] describes.
 
 ** DICOM network layer risk
 

@@ -11,6 +11,8 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
 - The Rust port of SupSPECT inference works as a command-line tool.
 - The first Native Core milestone is built on the ~feat/native-core~ branch: DICOM receive, crash-safe queue, SupSPECT on the GPU with CPU fallback, and sending with retries.
   It passed a real series from scanner to PACS in 2.6 s on an RTX 3090; its user and SRE guides are ~docs/users.org~ and ~docs/sre.org~ on that branch.
+- Output UIDs stay the same when a job runs again, so a resend or a crash no longer adds a second copy in PACS.
+- The site check, ~subtle-core site-check~, tests an appliance against the minimum requirements, including TPM 2.0 and Secure Boot, then checks the configured service with a SupSPECT canary on synthetic data.
 - The general pipeline practices are in [[file:bestPractices.org][bestPractices.org]].
 - The Native Core design and the regulatory work design are drafted in [[file:nativeCore.org][nativeCore.org]].
 - The inference runtime is drafted: portability across GPUs, drivers, CUDA and TensorRT versions, warm-up, and speed techniques.
@@ -32,7 +34,8 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
 - Every appliance has a GPU, and inference falls back to the CPU, with a warning, when the GPU is not usable and the product's CPU time is acceptable.
   SupSPECT falls back by default; SupCT and SupMR decide once their CPU time is measured.
   See [[file:nativeCore.org::*Inference prefers the GPU and falls back to the CPU][Inference prefers the GPU and falls back to the CPU]].
-
+- Outputs keep the input's UID root and Image Type by default; Subtle Medical's root =1.2.826.0.1.3680043.10.221= is our own root, which the SRE chooses with ~uid_root = "subtle"~.
+  See [[file:nativeCore.org::*Outputs keep the input's UID root and Image Type by default][Outputs keep the input's UID root and Image Type by default]].
 - Model keys and licenses are bound to the TPM, with master keys kept in our offline key store.
   See [[file:nativeCore.org::*Model keys and licenses are bound to the TPM][Model keys and licenses are bound to the TPM]].
 
@@ -47,6 +50,7 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
   The GPU candidates are in [[file:nativeCore.org::*Compute][Compute]] and chosen by [[file:nativeCore.org::*GPU qualification][GPU qualification]]; the chassis must fit all of them.
   Neousys Nuvo-10001GC-CN is under evaluation, pending its written confirmation of card length, power and connectors.
 - Whether SupCT and SupMR fall back to the CPU, once their CPU time is measured.
+- Whether SupMR sites mark outputs =DERIVED\SECONDARY= and reference the original series.
 - How SupMR reaches 美时's customers: our appliance, or a component inside 美时's scanner software, which changes the core's front end and the regulatory pathway.
 - Whether a hardware generation move at the start of a paid maintenance term is included in the term price or charged separately.
 - Initial sale price and paid maintenance term price, given the break-even prices in [[file:businessModel.org::*Break-even prices][Break-even prices]].
@@ -54,7 +58,7 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
 * Next steps
 
 1. Benchmark SupSPECT on the GPU with candle and with the ONNX Runtime CUDA provider on the same volumes.
-2. Replace random output UIDs in ~crates/supspect/src/dicom_io.rs~ with UIDs that stay the same when a job runs again, and label outputs DERIVED\SECONDARY.
+2. Run the site check with ~--hardware-only~ on any appliance a vendor delivers for evaluation, and send its failures to the vendor.
 3. Replace the cost assumptions in [[file:businessModel.org::*Cost assumptions][Cost assumptions]] with supplier quotes and actual service hours from the existing business.
 4. Count the RTX A4000 stock and its working condition, to size how many appliances and spares it covers.
 5. Send the [[file:nativeCore.org::*Appliance hardware specification][Appliance hardware specification]] to more appliance vendors for quotes.
