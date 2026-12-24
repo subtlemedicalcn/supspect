@@ -11,7 +11,7 @@ CUDA_BIN = target/cuda/release/subtle-native
 VERSION ?= $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 DIST ?= dist
 
-.PHONY: build build-cuda build-cpu build-cpu-focal test lint fmt site-check e2e-real-data package package-cpu package-cuda package-model bundle clean
+.PHONY: build build-cuda build-cpu build-cpu-focal test lint fmt site-check e2e-real-data package package-cpu package-cuda package-model package-keyring bundle clean
 
 build:  ## Debug build of every crate, CPU only
 	cargo build --workspace
@@ -65,7 +65,11 @@ package-cuda: build-cuda  ## subtle-native-cuda, the CUDA build with its CUDA li
 package-model:  ## subtle-native-model-$(PRODUCT), from MODEL
 	packaging/build-model-deb.sh $(or $(PRODUCT),supspect) $(MODEL_VERSION) $(MODEL) $(DIST)
 
-bundle:  ## The offline bundle from the packages in $(DIST); GPG_KEY=<key id> signs it
+# make package-keyring KEYRING=subtle-release.asc KEYRING_VERSION=2026.12
+package-keyring:  ## subtle-archive-keyring, from the release key's public part in KEYRING
+	packaging/build-keyring-deb.sh $(KEYRING) $(or $(KEYRING_VERSION),1) $(DIST)
+
+bundle:  ## The offline bundle from the packages in $(DIST); GPG_KEY=<key id> signs it, as releases must be
 	packaging/bundle.sh $(VERSION) $(DIST) $(DIST)
 
 clean:

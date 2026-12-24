@@ -75,8 +75,9 @@ The CUDA build loads the NVIDIA driver library when it starts, so it does not st
 - =subtle-native-model-<product>=: a product's model, from =make package-model PRODUCT=supspect MODEL=best_spect.pth MODEL_VERSION=1.0.0=.
   It installs the model as =/opt/subtle/native/models/<product>/model.pth=, with a =SHA256SUMS= file.
   The model is not encrypted yet.
-- =subtle-native_<version>.tar=: the offline bundle, with the packages, =install.sh= and =SHA256SUMS=.
-  =make bundle GPG_KEY=<key id>= also signs =SHA256SUMS=; no Subtle signing key exists yet.
+- =subtle-archive-keyring=: Subtle's release public key, from =make package-keyring=, which lets =install.sh= verify bundles.
+- =subtle-native_<version>.tar=: the offline bundle, from =make bundle GPG_KEY=<key>=, with the packages, =install.sh=, =SHA256SUMS= and its signature =SHA256SUMS.asc=.
+  Creating the release key and signing releases are in the [[file:release.org][release guide]].
 
 Never put a model or a bundle that holds one in the repository.
 
@@ -84,9 +85,12 @@ Never put a model or a bundle that holds one in the repository.
 
 Install from the offline bundle; the machine needs no internet:
 
-1. Copy =subtle-native_<version>.tar= to the machine, and compare its =SHA256SUMS= with the release record.
-2. Unpack it and run =sudo ./install.sh=.
-   - It checks the files against =SHA256SUMS=, and the signature when Subtle's key is installed in =/usr/share/keyrings/subtle-archive-keyring.gpg=.
+1. Copy =subtle-native_<version>.tar= to the machine and unpack it.
+2. Run =sudo ./install.sh=.
+   - It checks that Subtle's release key signed =SHA256SUMS=, then every file against it, and refuses the bundle if either fails.
+   - On a machine without Subtle's key, it shows the fingerprint of the key that signed the bundle; compare it with Subtle's release key fingerprint in the release record and type =yes=, or pass it as =--fingerprint <fingerprint>=.
+     It then installs the key, and later bundles are checked without asking.
+   - It refuses an unsigned bundle; =--allow-unsigned= installs one, for test builds only, and only on a machine without Subtle's key.
    - It installs the CUDA build only on a machine with a working NVIDIA GPU and TPM 2.0, because GPU use requires TPM 2.0, and the CPU build everywhere else; =--cpu= or =--cuda= chooses explicitly, and =--cuda= refuses without TPM 2.0.
    - It installs the model packages in the bundle, then runs the hardware site check.
 3. Copy =/opt/subtle/native/share/config.example.toml= to =/etc/subtle/native/config.toml= and edit it as described in [[*Configure][Configure]].
@@ -412,7 +416,7 @@ A corrupt or unexpected input fails the same way every time; send the logs and, 
 
 * Known limitations
 
-- The bundle is not signed yet, because no Subtle signing key exists; compare =SHA256SUMS= with the release record.
+- Subtle's release key does not exist yet, so the release record has no fingerprint, and bundles so far are unsigned test builds.
 - Models are not encrypted, and no license is checked yet.
 - Only =install.sh= keeps the CUDA build off machines without TPM 2.0; the service itself does not check it yet.
 - The packages were tested in Ubuntu 20.04 and 24.04 containers, including under systemd, not yet on an appliance or an old machine.
