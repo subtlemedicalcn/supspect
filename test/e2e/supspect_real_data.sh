@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # End-to-end check of subtle-core with SupSPECT on real data, on one machine:
 # DCMTK storescu plays the scanner and storescp plays PACS.
-# Usage: scripts/e2e-supspect.sh <model.pth> <input.dcm> <work-dir> [dose] [binary]
+# Usage: test/e2e/supspect_real_data.sh <model.pth> <input.dcm> <work-dir> [dose] [binary]
+# DEVICE=auto|cuda|cpu picks where SupSPECT runs (default auto).
 set -euo pipefail
 model=$(realpath "$1"); input=$(realpath "$2"); work=$3; dose=${4:-1/2}
 bin=${5:-target/release/subtle-core}
@@ -23,6 +24,7 @@ port = $pacs_port
 [products.supspect]
 model = "$model"
 dose = "$dose"
+device = "${DEVICE:-auto}"
 TOML
 
 storescp -aet PACS -od "$work/pacs" "$pacs_port" & pacs=$!

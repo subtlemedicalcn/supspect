@@ -10,6 +10,7 @@ use dicom_object::OpenFileOptions;
 use native_core::{Decision, Product, Series};
 use serde::Deserialize;
 
+use crate::device::{self, DeviceChoice};
 use crate::dicom_io::{load_volume, save_like_template};
 use crate::model::{DEPTH, UNet2D};
 use crate::pipeline::{DoseFraction, enhance};
@@ -26,9 +27,9 @@ pub struct SupSpectConfig {
     pub mix: f64,
     #[serde(default = "default_batch")]
     pub batch_size: usize,
-    /// "cuda" for patient work; "cpu" only for development and tests.
-    #[serde(default = "default_device")]
-    pub device: String,
+    /// "auto" (the GPU, or the CPU when no GPU is usable), "cuda" or "cpu".
+    #[serde(default)]
+    pub device: DeviceChoice,
 }
 
 fn default_mix() -> f64 {
@@ -36,9 +37,6 @@ fn default_mix() -> f64 {
 }
 fn default_batch() -> usize {
     16
-}
-fn default_device() -> String {
-    "cuda".into()
 }
 
 /// Marks series this product wrote, so a series routed back to the node is never enhanced twice.
@@ -53,7 +51,7 @@ pub struct SupSpect {
 }
 
 impl SupSpect {
-    /// Load the model onto the device and warm it up, so the first patient job does not pay for kernel setup.
+    /// Load the model onto the configured device; see [`DeviceChoice`].
     pub fn new(config: &SupSpectConfig) -> Result<Self> {
         anyhow::ensure!((0.0..=1.0).contains(&config.mix), "supspect.mix must be in [0, 1]");
         let dose = match config.dose.as_str() {
@@ -62,24 +60,34 @@ impl SupSpect {
             "1/8" => DoseFraction::Eighth,
             other => bail!("supspect.dose must be 1/2, 1/4 or 1/8, not {other:?}"),
         };
-        let device = match config.device.as_str() {
-            "cuda" => Device::new_cuda(0)
-                .context("no usable CUDA GPU (build with --features cuda and check the NVIDIA driver)")?,
-            "cpu" => Device::Cpu,
-            other => bail!("supspect.device must be cuda or cpu, not {other:?}"),
+        anyhow::ensure!(config.model.is_file(), "supspect.model {} is not a file", config.model.display());
+        let selected = device::select(config.device)?;
+        if let Some(reason) = &selected.fallback {
+            tracing::warn!("{reason}; SupSPECT runs on the CPU, many times slower");
+        }
+        let (model, device) = match load(&config.model, &selected.device) {
+            Ok(model) => (model, selected.device),
+            // A GPU that opens but cannot hold the model counts as unusable too.
+            Err(e) if config.device == DeviceChoice::Auto && selected.device.is_cuda() => {
+                tracing::warn!("cannot run the model on the GPU ({e:#}); SupSPECT runs on the CPU, many times slower");
+                (load(&config.model, &Device::Cpu)?, Device::Cpu)
+            }
+            Err(e) => return Err(e),
         };
-        let vb = VarBuilder::from_pth(&config.model, DType::F32, &device)
-            .with_context(|| format!("loading {}", config.model.display()))?;
-        let model = UNet2D::new(vb).context("model weights do not match UNet2D")?;
-
-        let started = std::time::Instant::now();
-        let side = 1 << (DEPTH + 3);
-        let warm = Tensor::zeros((1, 1, side, side), DType::F32, &device)?;
-        model.forward(&warm)?.flatten_all()?.to_vec1::<f32>()?;
-        tracing::info!(device = ?device, "SupSPECT model loaded and warmed up in {:.2?}", started.elapsed());
-
         Ok(Self { model, device, dose, mix: config.mix, batch_size: config.batch_size })
     }
+}
+
+/// Load the model and warm it up, so the first patient job does not pay for kernel setup.
+fn load(path: &Path, device: &Device) -> Result<UNet2D> {
+    let vb = VarBuilder::from_pth(path, DType::F32, device).with_context(|| format!("loading {}", path.display()))?;
+    let model = UNet2D::new(vb).context("model weights do not match UNet2D")?;
+    let started = std::time::Instant::now();
+    let side = 1 << (DEPTH + 3);
+    let warm = Tensor::zeros((1, 1, side, side), DType::F32, device)?;
+    model.forward(&warm)?.flatten_all()?.to_vec1::<f32>()?;
+    tracing::info!(device = ?device, "SupSPECT model loaded and warmed up in {:.2?}", started.elapsed());
+    Ok(model)
 }
 
 impl Product for SupSpect {
@@ -145,71 +153,5 @@ fn check(series: &Series) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use dicom_core::{DataElement, PrimitiveValue, VR};
-    use dicom_object::{FileMetaTableBuilder, InMemDicomObject};
-    use native_core::Instance;
-
-    fn nm_file(dir: &Path, name: &str, frames: &str, rows: u16, description: &str) -> PathBuf {
-        let mut obj = InMemDicomObject::new_empty();
-        let s = |v: &str| PrimitiveValue::from(v);
-        obj.put(DataElement::new(tags::SOP_CLASS_UID, VR::UI, s(uids::NUCLEAR_MEDICINE_IMAGE_STORAGE)));
-        obj.put(DataElement::new(tags::SOP_INSTANCE_UID, VR::UI, s("1.2.3.4")));
-        obj.put(DataElement::new(tags::MODALITY, VR::CS, s("NM")));
-        obj.put(DataElement::new(tags::SERIES_DESCRIPTION, VR::LO, s(description)));
-        obj.put(DataElement::new(tags::NUMBER_OF_FRAMES, VR::IS, s(frames)));
-        obj.put(DataElement::new(tags::ROWS, VR::US, PrimitiveValue::from(rows)));
-        obj.put(DataElement::new(tags::COLUMNS, VR::US, PrimitiveValue::from(rows)));
-        obj.put(DataElement::new(tags::BITS_ALLOCATED, VR::US, PrimitiveValue::from(16u16)));
-        let meta = FileMetaTableBuilder::new()
-            .media_storage_sop_class_uid(uids::NUCLEAR_MEDICINE_IMAGE_STORAGE)
-            .media_storage_sop_instance_uid("1.2.3.4")
-            .transfer_syntax(uids::EXPLICIT_VR_LITTLE_ENDIAN)
-            .build()
-            .unwrap();
-        let path = dir.join(name);
-        obj.with_exact_meta(meta).write_to_file(&path).unwrap();
-        path
-    }
-
-    fn series(modality: &str, paths: &[PathBuf]) -> Series {
-        Series {
-            study_instance_uid: "1.2".into(),
-            series_instance_uid: "1.2.3".into(),
-            modality: modality.into(),
-            instances: paths
-                .iter()
-                .map(|p| Instance {
-                    sop_instance_uid: "1.2.3.4".into(),
-                    sop_class_uid: uids::NUCLEAR_MEDICINE_IMAGE_STORAGE.into(),
-                    path: p.clone(),
-                })
-                .collect(),
-        }
-    }
-
-    #[test]
-    fn accepts_a_multiframe_nm_volume() {
-        let d = tempfile::tempdir().unwrap();
-        let f = nm_file(d.path(), "a.dcm", "60", 128, "Perfusion Tomo");
-        assert!(check(&series("NM", &[f])).is_ok());
-    }
-
-    #[test]
-    fn declines_what_the_model_was_not_validated_on() {
-        let d = tempfile::tempdir().unwrap();
-        let ok = nm_file(d.path(), "a.dcm", "60", 128, "Perfusion Tomo");
-        let cases = [
-            (series("CT", std::slice::from_ref(&ok)), "modality"),
-            (series("NM", &[ok.clone(), ok.clone()]), "instances"),
-            (series("NM", &[nm_file(d.path(), "b.dcm", "1", 128, "x")]), "single frame"),
-            (series("NM", &[nm_file(d.path(), "c.dcm", "60", 100, "x")]), "divisible"),
-            (series("NM", &[nm_file(d.path(), "e.dcm", "60", 128, "Tomo_subtle_mix03")]), "already enhanced"),
-        ];
-        for (s, want) in cases {
-            let err = format!("{:#}", check(&s).unwrap_err());
-            assert!(err.contains(want), "expected {want:?} in {err:?}");
-        }
-    }
-}
+#[path = "../../../test/unit/supspect/product.rs"]
+mod tests;

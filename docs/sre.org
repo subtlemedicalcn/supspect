@@ -1,0 +1,310 @@
+#+title: Subtle Native Core: SRE guide
+#+options: toc:2 num:nil
+
+This guide is for the people who build, install, run and troubleshoot the Native Core appliance: Subtle field engineers and hospital IT.
+What clinical users see is in the [[file:users.org][user guide]].
+The design and the appliance hardware specification are in =nativeCore.org=.
+
+* How the service works
+
+The service is one program, =subtle-core=, configured by one TOML file.
+It runs three threads around a SQLite job queue:
+
+- the receiver accepts DICOM associations (C-ECHO and C-STORE), writes each instance to disk, syncs it, records it in the queue, and only then confirms it to the sender;
+- the worker waits until a series has had no new instances for =series_quiet_seconds=, hands it to the first product that accepts it, and records the outputs, or marks the series skipped when no product accepts it;
+- the sender delivers every output to every destination, retrying with growing delays while a destination is unreachable.
+
+Because every step is recorded before it is confirmed, a crash or power cut loses nothing that was confirmed.
+After a restart, a series that was being processed runs again, and outputs that were not yet sent are sent.
+
+A series moves through these states in the queue:
+
+- =receiving=: instances are arriving;
+- =ready=: complete and waiting for the worker, possibly after a failed attempt;
+- =processing=: a product is running on it;
+- =sending=: outputs are waiting to reach every destination;
+- =done=, =skipped= (no product accepted it) or =failed=: final, until an instance of the same series arrives again, which starts it over.
+
+SupSPECT is currently the only product.
+Which series it accepts is listed in the user guide under "Send a series".
+
+* Requirements
+
+- An appliance that meets the hardware specification in =nativeCore.org=.
+- Ubuntu 24.04 or later.
+- For GPU processing: the NVIDIA driver and the CUDA 12.x runtime libraries (cuBLAS, cuRAND, cudart); CUDA 12.8 or later is needed for Blackwell cards.
+- To build: Rust with edition 2024 support and, for GPU builds, the CUDA 12.x toolkit.
+- To test the network on site: DCMTK (=sudo apt install dcmtk=), which provides =echoscu=, =storescu= and =storescp=.
+- To inspect the queue: =sqlite3= (=sudo apt install sqlite3=).
+
+* Build
+
+Run every task through the =Makefile= at the repository root:
+
+- =make build-cuda= builds =target/release/subtle-core= with CUDA;
+- =make build-cpu= builds it without CUDA, for a machine without the NVIDIA driver;
+- =make test= runs the unit and end-to-end tests, which need neither a GPU nor the model;
+- =make lint= checks formatting and runs clippy.
+
+=make build-cuda= reads two variables:
+
+- =CUDA_HOME=, the toolkit directory, default =/usr/local/cuda-12.8=;
+- =CUDA_COMPUTE_CAP=, the GPU architecture to compile for, default =86=.
+
+Set =CUDA_COMPUTE_CAP= to the oldest card the binary must run on:
+
+- 86 for the RTX A4000 and the RTX 3090,
+- 89 for the RTX 4000 Ada,
+- 120 for the RTX PRO 4000 and RTX PRO 2000 Blackwell.
+
+A binary built for 86 also runs on the newer cards.
+The NVIDIA driver compiles the GPU kernels the first time the service starts on a machine, which took about 14 seconds in testing.
+The driver caches the result in the service user's home directory (=~/.nv/ComputeCache=), or in =CUDA_CACHE_PATH= when it is set, so later starts take well under a second.
+
+The CUDA build loads the NVIDIA driver library when it starts, so it does not start at all on a machine without the NVIDIA driver; use =make build-cpu= there.
+
+* Install
+
+There is no installation package yet.
+Until there is, install by hand:
+
+1. Create a service user: =sudo useradd --system --home-dir /var/lib/subtle --create-home subtle=.
+2. Copy the binary to =/opt/subtle/bin/subtle-core=.
+3. Copy the model to =/opt/subtle/models/best_spect.pth=.
+4. Copy =config/core.example.toml= to =/etc/subtle/core.toml= and edit it as described in [[*Configure][Configure]].
+5. Check the configuration: =subtle-core --config /etc/subtle/core.toml --check=.
+6. Restrict the data directory, which holds patient images: =sudo chmod 700 /var/lib/subtle=.
+
+A systemd unit like the following runs the service at boot.
+It has not yet been tested on an appliance; it will be replaced by the installation package.
+
+#+begin_src conf
+[Unit]
+Description=Subtle Native Core
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=subtle
+ExecStart=/opt/subtle/bin/subtle-core --config /etc/subtle/core.toml
+Environment=RUST_LOG=info,dicom_ul=warn
+Environment=CUDA_CACHE_PATH=/var/lib/subtle/cuda-cache
+Environment=LD_LIBRARY_PATH=/usr/local/cuda-12.8/lib64
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+#+end_src
+
+* Configure
+
+The configuration file has four parts.
+Unknown keys are rejected, so a typo fails =--check= instead of being ignored.
+
+** =[node]=: the appliance as a DICOM node
+
+- =ae_title=, required: the AE title scanners send to, 1 to 16 characters.
+- =data_dir=, required: where the queue and the images are kept, for example =/var/lib/subtle=.
+- =bind=, default =0.0.0.0=: the address to listen on; set it to the clinical network address to keep the service off the service network.
+- =port=, default =11112=: the DICOM port.
+- =series_quiet_seconds=, default 5: a series is complete after this long without new instances; raise it if a scanner pauses between instances of one series.
+- =max_pdu_length=, default 65536: the largest PDU the receiver accepts.
+
+** =[[destinations]]=: where outputs go
+
+Every output goes to every destination, and at least one is required.
+Each destination has a unique =name= used in the logs and the queue, an =ae_title=, a =host= and a =port=.
+The destination must accept =[node].ae_title= as the calling AE title.
+
+** =[retry]=: how hard to try
+
+- =max_send_attempts=, default 10: attempts per output and destination before the output fails.
+- =max_process_attempts=, default 3: attempts per series before it fails.
+- =initial_backoff_seconds=, default 5, and =max_backoff_seconds=, default 600: the wait after each failure doubles from the initial value up to the maximum.
+
+With the defaults, the sender keeps trying an unreachable destination for about 30 minutes: it waits 5, 10, 20, 40, 80, 160 and 320 seconds, then 600 seconds twice.
+
+** =[products.supspect]=: SupSPECT
+
+A product is installed by adding its table; an unknown product name is an error.
+
+- =model=, required: the model file.
+- =dose=, required: the site's low-dose protocol as a fraction of the standard dose, ="1/2"=, ="1/4"= or ="1/8"=.
+- =mix=, default 0.3: how much of the input is blended into the output, from 0 to 1.
+- =batch_size=, default 16: slices per inference batch; lower it if the GPU runs out of memory.
+- =device=, default ="auto"=: where inference runs.
+
+=device= takes three values:
+
+- ="auto"= uses the first GPU, and falls back to the CPU with a warning when no GPU is usable or the GPU cannot load the model;
+- ="cuda"= uses the first GPU, and the service refuses to start without one;
+- ="cpu"= always uses the CPU.
+
+The CPU gives identical results but is slower: in testing, one series took 0.46 seconds on an RTX 3090 and 8.7 seconds on the CPU.
+Use ="auto"= to keep the service working through a GPU failure, and ="cuda"= where a slow appliance is worse than a stopped one.
+The service chooses the device once, at start: a GPU that fails later fails jobs until the service restarts.
+
+* Connect to the hospital network
+
+1. Open the DICOM port, TCP 11112 by default, on the clinical network interface.
+2. Register the appliance on each scanner or workstation with its AE title, address and port.
+3. Register the appliance on PACS as a node allowed to send, with its AE title.
+4. From another machine, check that the appliance answers: =echoscu -aec SUBTLE <appliance-ip> 11112=.
+
+The receiver accepts every calling AE title and does not check the called AE title.
+Restrict who can reach the port with the firewall.
+
+* Run and monitor
+
+** Logs
+
+The service logs to standard error, which systemd sends to the journal: =journalctl -u subtle-core=.
+=RUST_LOG= sets the detail, for example =RUST_LOG=debug= or the default =info,dicom_ul=warn=.
+
+A healthy start logs these lines in order:
+
+1. =SupSPECT model loaded and warmed up in …=, with the device, for example =Cuda(…)= or =Cpu=;
+2. =products ready=;
+3. =listening on 0.0.0.0:11112=.
+
+Each series then logs:
+
+- =stored …= for each instance received;
+- =processed in …= with the product, or =not enhanced: …= with the reasons each product gave;
+- =sent …= for each output and destination.
+
+Watch for these warnings and errors:
+
+- =no usable CUDA GPU …; SupSPECT runs on the CPU= or =cannot run the model on the GPU …=: the service fell back to the CPU; see [[*The service runs on the CPU][The service runs on the CPU]];
+- =send failed= with an attempt count: a destination is unreachable or refuses the output;
+- =processing failed= with an attempt count: a product failed on a series;
+- =rejected=: an instance had invalid UIDs and was refused;
+- =could not store=: the disk could not take an instance, and the sender got an out-of-resources status;
+- =series were interrupted during processing and will run again=: the service restarted during a job;
+- =queue error=: the queue database failed; check the disk.
+
+** Health check
+
+- The process is running and its last start logged =listening on=.
+- =echoscu= gets an answer, as in [[*Connect to the hospital network][Connect to the hospital network]].
+- The queue has nothing stuck, as below.
+
+** The queue
+
+The queue is =<data_dir>/queue.sqlite=.
+It can be read safely while the service runs:
+
+#+begin_src sh
+db=/var/lib/subtle/queue.sqlite
+# how many series are in each state
+sqlite3 -readonly $db "SELECT state, count(*) FROM series GROUP BY state"
+# the latest series, with the reason a series was skipped or failed
+sqlite3 -readonly $db "SELECT series_uid, modality, state, product, attempts, error, datetime(updated_at, 'unixepoch') FROM series ORDER BY updated_at DESC LIMIT 20"
+# outputs not yet delivered
+sqlite3 -readonly $db "SELECT series_uid, destination, state, attempts, error, datetime(next_attempt_at, 'unixepoch') FROM outputs WHERE state != 'sent'"
+#+end_src
+
+Never edit the queue while the service runs.
+
+* Data and disk
+
+Everything the service keeps is under =data_dir=:
+
+- =queue.sqlite=, with its =-wal= and =-shm= files: the queue;
+- =incoming/<series UID>/=: received instances;
+- =outgoing/<series UID>/=: produced instances.
+
+These files contain patient data.
+Keep =data_dir= readable only by the service user, and include it in the hospital's data-retention agreement.
+
+This version never deletes images, so the disk fills up over time.
+Until automatic cleanup exists, remove old series by hand on a schedule:
+
+1. Stop the service.
+2. List the series in a final state older than the retention period, for example 30 days: =sqlite3 -readonly $db "SELECT series_uid FROM series WHERE state IN ('done', 'skipped', 'failed') AND updated_at < strftime('%s', 'now', '-30 days')"=.
+3. Delete their =incoming/<series UID>= and =outgoing/<series UID>= directories.
+4. Start the service.
+
+If an instance of a deleted series arrives later, the series starts over with its deleted instances missing, and processing can fail; send the whole series again in that case.
+
+The queue needs no backup: it only holds work in progress.
+Back up =/etc/subtle/core.toml= and know where the model file came from.
+
+* Upgrade and roll back
+
+1. Keep the current binary, for example as =subtle-core.previous=.
+2. Stop the service, replace the binary and start it.
+3. Check the log for a healthy start and send a test series.
+
+To roll back, restore the previous binary the same way.
+The queue tables are created when missing, and their layout has not changed since the first version.
+
+* Test on site
+
+=make e2e-real-data= sends a real series through the whole chain on one machine, with DCMTK playing the scanner and PACS:
+
+#+begin_src sh
+make build-cuda
+make e2e-real-data MODEL=/opt/subtle/models/best_spect.pth INPUT=/path/to/series.dcm WORK=/tmp/e2e DOSE=1/2 DEVICE=auto
+#+end_src
+
+It prints the time from the scanner's send to PACS receipt and the service log.
+The enhanced instance is in =/tmp/e2e/pacs=.
+Use a test or anonymized series where possible, and delete the work directory afterwards when it holds patient data.
+
+* Troubleshooting
+
+** The service does not start
+
+- =--check= fails: fix the reported key; unknown keys and missing required keys are errors.
+- =no usable CUDA GPU= with =device = "cuda"=: check the GPU with =nvidia-smi=, or set =device = "auto"= to run on the CPU meanwhile.
+- =error while loading shared libraries: libcuda.so.1=: the NVIDIA driver is missing; install it or use a =make build-cpu= binary.
+- =libcublas.so.12= or another CUDA library is missing: install the CUDA 12 runtime libraries or set =LD_LIBRARY_PATH= to their directory.
+- The port is in use: another program, or a second copy of the service, listens on it.
+- =supspect.model … is not a file=: fix =model= in the configuration.
+
+** A scanner cannot send
+
+1. Check the scanner's settings against =[node]=: AE title, address and port.
+2. Run =echoscu= from another machine on the clinical network.
+3. Check the firewall on the appliance and between the networks.
+4. Look for =association accepted= in the log; if it appears and the send still fails, look for =rejected= or =could not store=.
+
+** A series was not enhanced
+
+Find it in the queue by time or modality.
+If its state is =skipped=, the =error= column lists why SupSPECT declined it, such as =modality is CT, not NM=.
+These are not faults: SupSPECT only accepts the series listed in the user guide.
+
+** A result did not reach PACS
+
+1. Look up the series' outputs in the queue.
+2. =pending= with attempts means the sender is still retrying; the =error= column says why, such as a refused association or a C-STORE failure status.
+3. =failed= means the attempts ran out; fix the destination, then have the scanner send the series again, which processes it again.
+4. Check that PACS accepts the appliance's AE title and the NM Image Storage SOP class.
+
+** The service runs on the CPU
+
+The start log shows =device=Cpu= and a warning with the reason.
+
+1. Check the GPU: =nvidia-smi= should list it with no errors.
+2. Check that the NVIDIA driver and the CUDA runtime libraries match the build.
+3. Check that no other program holds the GPU's memory.
+4. Restart the service once the GPU works; it does not switch back by itself.
+
+** A series failed processing
+
+The =error= column has the last error.
+A corrupt or unexpected input fails the same way every time; send the logs and, if allowed, an anonymized copy of the series to Subtle.
+
+* Known limitations
+
+- No installation package or tested systemd unit yet.
+- Images are never deleted automatically.
+- The CUDA build needs the NVIDIA driver even to fall back to the CPU.
+- The device is chosen once, at start.
+- Any calling AE title is accepted.
+- The dose fraction is set per appliance, not read from each series.
+- Outputs keep the image type ORIGINAL, and sending a series twice produces two copies in PACS.
+- Model keys, licenses and disk encryption with the TPM are not implemented yet.

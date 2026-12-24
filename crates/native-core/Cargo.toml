@@ -2,6 +2,7 @@
 name = "native-core"
 version.workspace = true
 edition.workspace = true
+autotests = false
 description = "Shared Subtle Native Core: DICOM receive and send, crash-safe job queue, product workers."
 
 [dependencies]
@@ -20,3 +21,8 @@ uuid.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+
+# Every test lives under test/ at the workspace root.
+[[test]]
+name = "e2e"
+path = "../../test/e2e/native_core.rs"

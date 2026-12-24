@@ -2633,6 +2633,7 @@ dependencies = [
  "native-core",
  "serde",
  "tempfile",
+ "toml",
  "tracing",
  "uuid",
 ]

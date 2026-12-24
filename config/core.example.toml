@@ -27,4 +27,4 @@ model = "/opt/subtle/models/best_spect.pth"
 dose = "1/2"                 # dose fraction of the site's low-dose protocol
 mix = 0.3                    # weight of the input in the output
 batch_size = 16
-device = "cuda"              # "cpu" only for development and tests
+device = "auto"              # "auto": the GPU, or the CPU when no GPU is usable; "cuda" or "cpu" to force one

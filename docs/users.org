@@ -1,0 +1,104 @@
+#+title: SupSPECT on the Subtle Native Core: user guide
+#+options: toc:nil num:nil
+
+This guide is for the people who send SPECT series to SupSPECT and read the results: technologists, radiologists and PACS administrators.
+Installing and running the appliance is in the [[file:sre.org][SRE guide]].
+
+* What SupSPECT does
+
+SupSPECT enhances low-dose SPECT perfusion reconstructions with a deep-learning model.
+It runs on the Subtle Native Core, a small appliance on the hospital network that behaves like any other DICOM node.
+
+1. A scanner or workstation sends a reconstructed series to the appliance.
+2. The appliance waits until the series is complete, then checks that SupSPECT can enhance it.
+3. SupSPECT writes a new, enhanced series.
+4. The appliance sends the enhanced series to PACS, in the same study as the original.
+
+The original series is never changed.
+The enhanced series is added next to it, so both can be read and compared.
+
+* Before you start
+
+Your site's appliance is set up by Subtle or your IT team, who will give you:
+
+- the appliance's AE title, usually =SUBTLE=,
+- its IP address and DICOM port, usually =11112=,
+- the dose fraction it is configured for: =1/2=, =1/4= or =1/8= of the standard dose.
+
+Add the appliance as a DICOM destination on the scanner or workstation with these values.
+Most systems offer a "verify" or "echo" button; use it to check the connection.
+
+The dose fraction is set once for the whole appliance and must match your site's low-dose protocol.
+Ask your IT team to change it if the protocol changes.
+
+* Send a series
+
+Send the reconstructed SPECT series to the appliance, the same way you would send it to PACS.
+You can send it automatically with an auto-routing rule or manually from the workstation.
+
+SupSPECT enhances a series only when all of these are true:
+
+- the modality is NM,
+- the series is one multi-frame NM image, which is how SPECT reconstructions are usually stored,
+- it has at least 2 slices,
+- the image width and height are multiples of 16, such as 128 by 128,
+- the pixel data is 16-bit,
+- it is not already an enhanced series.
+
+Anything else, such as CT, planar images or raw projections, is accepted by the appliance but not enhanced, and nothing is sent back.
+This is deliberate: SupSPECT only processes the kind of images it was validated on.
+Sending other series to the appliance is harmless, so an auto-routing rule may send whole studies.
+
+* Find the result
+
+The enhanced series appears in PACS in the same study as the original:
+
+- its series description is the original description followed by =_subtle_mix03=, for example =Perfusion Tomo1/2_subtle_mix03=,
+- its series number is the original number plus 1000, for example 1012 for series 12,
+- its image size and slice count are the same as the original.
+
+The digits after =_subtle_mix= show how much of the original image is blended back into the result: =03= means 30%.
+
+It usually arrives within a few seconds of the last image being sent:
+
+- the appliance first waits for a short quiet period, 5 seconds by default, to be sure the series is complete,
+- enhancement then takes about half a second on the appliance's GPU,
+- the result is then sent to PACS.
+
+If the appliance's GPU is unavailable, the appliance keeps working on its CPU, and enhancement takes about 10 seconds instead.
+Results are identical either way.
+
+* Limitations of this version
+
+- The enhanced series is labelled by its description and series number only; its image type still says ORIGINAL, like the input.
+- Sending the same series twice produces two enhanced copies in PACS.
+- The appliance does not tell the sender when a series was not enhanced; your IT team can see why in the appliance's records.
+
+* Questions
+
+** Nothing arrived in PACS. What should I check?
+
+1. Check that the series matches the list in [[*Send a series][Send a series]]; other series are not enhanced.
+2. Wait a minute: when PACS is busy or down, the appliance keeps the result and retries, waiting longer between attempts.
+3. Check with the "verify" button that the scanner still reaches the appliance.
+4. Ask your IT team to look the series up on the appliance; the SRE guide explains how.
+
+** Why are there two enhanced copies of the same series?
+
+The original series was sent to the appliance twice, and each send produced a copy.
+Both copies have the same pixels; either can be deleted in PACS.
+
+** Can I send an enhanced series back to the appliance?
+
+Yes, but it is not enhanced a second time.
+The appliance recognizes =_subtle_mix= in the series description and skips the series.
+
+** Is my data kept on the appliance?
+
+Received and enhanced images stay on the appliance's disk after they are sent.
+This version does not delete them automatically, so your IT team removes them on a schedule agreed with the hospital.
+
+** Why did one result take longer than usual?
+
+The appliance runs on its CPU when its GPU is unavailable, which takes about 10 seconds instead of half a second.
+The result is the same; tell your IT team so they can check the GPU.
