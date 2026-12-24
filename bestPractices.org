@@ -1,0 +1,171 @@
+#+TITLE: Best Practices for a DICOM Inference Pipeline in Rust
+#+DATE: 2026-12-10
+
+This document collects best practices for a system that receives DICOM, runs model inference and post-processing, and sends the output DICOM to configured destinations.
+The sections are ordered roughly by how badly things go wrong if you skip them.
+
+* Architecture: separate stages with saved state between them
+
+- Split the pipeline into separate stages:
+  - Ingest: the C-STORE SCP and/or STOW-RS endpoint.
+  - Study assembly.
+  - Job queue.
+  - Inference workers.
+  - Post-processing.
+  - Output DICOM creation.
+  - Sender: the C-STORE SCU and/or STOW-RS client.
+- Save state between every pair of stages.
+  Write files to a staging area on disk and record job state in a database.
+  Postgres with ~SELECT … FOR UPDATE SKIP LOCKED~ works well as a queue, and SQLite is enough for a single node.
+  If the process crashes, it should pick up where it stopped and not lose a study.
+- Make every stage idempotent.
+  Delivery is at-least-once, so re-running a stage on the same input must give the same result, with no duplicate series at the destination.
+  Derive output UIDs deterministically from the input and model version, or store them on first creation and reuse them.
+- Keep networking and GPU work in separate processes or tasks.
+  A slow model must never block C-STORE responses, or senders will time out and retry.
+  Running inference in a separate worker process also keeps a CUDA crash or OOM from taking down the receiver.
+
+* Ingest
+
+- Send the C-STORE response only after the file is safely on disk.
+  Write to a temp file, fsync it, then rename it.
+  Do no processing inside the association.
+- Allow only known callers.
+  Keep an allowlist of calling and called AE titles, and IPs if you can.
+  Log associations that are rejected.
+- Accept common transfer syntaxes and decompress internally.
+  Accept Implicit and Explicit VR Little Endian plus the compressed ones you will actually see: JPEG Lossless, JPEG-LS, JPEG 2000 and RLE.
+  Store the received bytes exactly as sent so you can reproduce problems later.
+- Drop duplicates by SOP Instance UID, because scanners and PACS re-send studies.
+- Detect when a series is complete with a quiet-period timer.
+  DIMSE has no "end of study" signal.
+  The usual heuristic is that a series is complete when no new instance has arrived for N seconds, with N configurable for each source.
+  Where you can, also check expected counts, such as Number of Frames or Number of Slices for NM.
+  Handle studies that arrive late or in pieces with an explicit policy: reprocess, ignore or merge.
+
+* Routing and input checks
+
+- Choose the model or pipeline with configurable rules on DICOM tags.
+  Useful tags include Modality, Manufacturer, ManufacturerModelName, SeriesDescription, ImageType, and for NM the energy windows and Number of Frames.
+  Keep the rules in config, not code, and log which rule matched.
+- Check the input before inference and fail safe.
+  Check these properties:
+  - Orientation and spacing are consistent.
+  - The matrix size is one the model supports.
+  - Pixel Representation and Rescale Slope/Intercept are present.
+  - The data is single-frame or multi-frame, as expected.
+  - Projections or reconstructed volumes are present, as the model expects.
+  Reject input outside what the model was validated for with a clear reason, and never process it on a best-effort basis.
+  In a medical device, a silently wrong output is worse than no output.
+- Never rely on file order.
+  Group instances by Series Instance UID.
+  Sort slices by Image Position Patient projected onto the slice normal, not by Instance Number or filename.
+
+* Inference and post-processing
+
+- Keep the algorithm a pure library crate with no I/O.
+  Its input is an in-memory volume plus metadata, and its output is a volume.
+  The DICOM, networking and queue code wrap it.
+  The existing Rust port of SPECT_infer fits this shape.
+- Match the training-time pre- and post-processing exactly.
+  Normalization, resampling and clipping must be identical to training.
+  Cover this with golden-data regression tests against the Python reference, with explicit numeric tolerances.
+- Version and pin everything.
+  Pin the model file by hash, the runtime versions (ONNX Runtime, CUDA, cuDNN) and the preprocessing parameters.
+  Record all of them in the output and in the job record.
+- Choose an inference engine:
+  - ~ort~ (ONNX Runtime) is the most production-proven.
+  - ~tch~ uses libtorch.
+  - ~candle~ and ~burn~ are pure Rust but less mature for medical models.
+- Plan for GPU limits.
+  Warm the model up at startup.
+  Use a bounded worker pool sized to GPU memory, a timeout for each job, and a defined behavior on OOM, such as retrying on CPU or failing the job.
+
+* Output DICOM creation
+
+Most conformance bugs live in this stage.
+
+- Create new identifiers.
+  Generate a new Series Instance UID and new SOP Instance UIDs under your organization's UID root.
+  Keep the Study Instance UID and the patient and study tags so the output lands in the same study in PACS.
+- Mark the output as derived:
+  - Set ImageType to ~DERIVED\SECONDARY\…~.
+  - Set a clear SeriesDescription, such as one ending in "AI enhanced".
+  - Set Derivation Description and Derivation Code Sequence.
+  - Set Source Image Sequence and/or Referenced Series Sequence pointing to the input.
+  - Add your device to Contributing Equipment Sequence and set Software Versions.
+- Keep pixel encoding and display tags correct.
+  Get Bits Allocated, Bits Stored, Pixel Representation, Rescale Slope/Intercept and Window Center/Width right.
+  For NM and PET, keep units and quantitative scaling intact, or document clearly what changed.
+- Copy tags with an allowlist.
+  Copy what the IOD needs and drop the rest, especially private tags you do not understand.
+  Get Specific Character Set right.
+- Never modify the input instances.
+- Validate every output IOD in CI with ~dciodvfy~ from dicom3tools and/or DCMTK checks such as ~dcmdump~.
+- Write a DICOM Conformance Statement, because customers will ask for it, and so will regulators if this is a device.
+
+* Sending
+
+- Track delivery separately for each destination, so one destination being down does not block the others.
+- Retry with exponential backoff and jitter, then dead-letter.
+  After a maximum number of attempts, move the job to a dead-letter state that can be re-sent manually.
+  Read the status of every C-STORE response: warning statuses such as 0xB000 are not failures, but failure statuses are.
+- Negotiate transfer syntaxes.
+  Offer several presentation contexts and send in whatever the destination accepts.
+  Many old PACS accept only Implicit VR Little Endian.
+- Keep connection settings per destination: AE title, host, port, TLS, max PDU and timeouts.
+- Optionally support Storage Commitment (N-ACTION and N-EVENT-REPORT) if customers need delivery confirmation.
+- Add a C-ECHO "test connection" check for each destination, because it is invaluable during installs.
+
+* Reliability and operations
+
+- Watch disk space and apply backpressure.
+  Refuse associations with a proper status before the disk fills, not after.
+- Have a retention and cleanup policy for PHI.
+  Delete input and output after confirmed delivery plus a configurable number of days.
+- Make the system observable:
+  - Use ~tracing~ with a job ID as the correlation key, and keep PHI out of logs by logging hashed UIDs, never patient names or IDs.
+  - Export Prometheus metrics for queue depth, per-stage latency, failures per destination and GPU usage.
+  - Provide a job-status API or UI that shows received, processing, sent and failed jobs, with reasons.
+- Provide health and readiness endpoints for container orchestration.
+- Shut down gracefully by finishing or checkpointing in-flight jobs.
+
+* Security and regulatory
+
+- Protect the network and data:
+  - Support DICOM TLS.
+  - Allowlist AEs.
+  - Encrypt PHI at rest.
+  - Keep an audit trail of who sent what to where and when, using IHE ATNA as the reference model.
+  - Run with least privilege.
+  - Produce an SBOM with ~cargo-auditable~ or ~cargo-cyclonedx~, and run ~cargo-audit~ and ~cargo-deny~ in CI.
+- If the system is SaMD, design for regulatory requirements from the start.
+  The relevant standards are IEC 62304 for the software lifecycle, ISO 14971 for risk management, and FDA premarket cybersecurity expectations.
+  In practice this means requirement-to-test traceability, configuration management for models, and a documented behavior for unsupported input.
+  Rust's memory safety helps with the cybersecurity case.
+
+* Testing
+
+- Run golden-data regression tests with fixed input DICOM, expected output pixels within tolerance, and expected output tags.
+- Run interoperability tests:
+  - Use DCMTK ~storescu~, ~storescp~ and ~echoscu~, and Orthanc as a test PACS, in docker-compose in CI.
+  - Use real vendor data from every scanner model you support.
+- Fuzz the DICOM parsing path with ~cargo-fuzz~, because malformed files from the network are an attack surface.
+- Inject faults: kill the process mid-job, take a destination offline, fill the disk, and send duplicates and partial studies.
+
+* Rust crate choices
+
+- Use ~dicom-rs~ for DICOM:
+  - ~dicom-object~ and ~dicom-pixeldata~ for files and pixel data.
+  - ~dicom-ul~ for associations and PDUs, with its ~storescp~ and ~storescu~ tools as starting points.
+  The network layer is lower-level than DCMTK or pynetdicom.
+  Expect to write the SCP association loop, presentation-context policy and DIMSE handling yourself, and test it against many peers.
+- Consider a pragmatic alternative for the first release: put Orthanc or DCMTK at the edge for DIMSE.
+  The Rust service then consumes from Orthanc's REST API or a watched folder and sends back through it.
+  This trades a dependency for a battle-tested network stack, and you can swap in native ~dicom-ul~ later.
+- Use these crates for the runtime and infrastructure:
+  - ~tokio~ for networking and job orchestration.
+  - ~spawn_blocking~ or a dedicated thread or process for inference.
+  - ~sqlx~ for the job database.
+  - ~axum~ for the status and health API, and for DICOMweb STOW-RS if you want it.
+  - ~serde~ plus ~figment~ or ~config~ for routing rules.

@@ -1,0 +1,292 @@
+#+TITLE: Business Model: Native AI Imaging Appliance for SupECT Engine, SupCT and SupMR
+#+DATE: 2026-12-18
+
+* Business context
+
+This document describes the business model of the incremental native-architecture business of Subtle Medical in China.
+The business sells AI image enhancement for nuclear medicine and radiology as software on a headless appliance, with maintenance over a service life of up to 20 years.
+The products are SupECT Engine, SupCT and SupMR, built on the shared Native Core in [[file:nativeCore.org][nativeCore.org]].
+SupECT Engine covers SupSPECT and SupPET on its registration certificate, but is packaged and sold as SupSPECT for now, at a factory price of about 100,000 RMB (reported).
+
+The scope is the new architecture: Rust or C native applications, and new dedicated hardware with two Ethernet networks and no monitor.
+The existing business, which runs ~subtle-edge-docker~ on the original workstations, is outside this model and serves only as a comparison.
+
+Evidence labels used below:
+
+- Observed: confirmed by a record, a source or the code.
+- Reported: stated by the team, not yet checked against records.
+- Hypothesis: an assumption to validate.
+- Unknown: information not yet available.
+
+* Business Model Canvas
+
+- Customer Segments: Chinese hospitals with SPECT or SPECT/CT, CT, MR or PET scanners, through their nuclear medicine and radiology departments.
+  The hospital pays; technologists and physicians use the output.
+  Scanner makers and distributors such as 美时 (Time Medical) form a second segment that buys integration, development and support.
+  See [[*Customers and buying decision][Customers and buying decision]].
+- Value Propositions: Better images from lower-dose or shorter acquisitions, delivered without changing the clinical workflow.
+  The appliance sits beside the scanner-to-PACS route, so a failure never blocks clinical work, and maintenance keeps it running for up to 20 years.
+  See [[*Value proposition][Value proposition]].
+- Channels: Direct sales to hospitals, and distributors such as 美时.
+  See [[*Channels and relationships][Channels and relationships]].
+- Customer Relationships: On-site implementation, remote support, a yearly preventive visit, and renewable 5-year maintenance terms.
+- Revenue Streams: Appliance with software license as an initial sale, paid 5-year maintenance terms after the guaranteed first term, and development and support services for distributors.
+  See [[*Revenue streams and charging basis][Revenue streams and charging basis]].
+- Key Resources: Trained enhancement models and their clinical data, the Native Core, product registrations, the implementation and support team, and hardware supply contracts.
+- Key Activities: Model development, registration, appliance build, clinical implementation, support, sustaining engineering and hardware generation moves.
+- Key Partnerships: Appliance and GPU suppliers, distributors, and PACS and scanner vendors for interoperability.
+  These are roles to establish, apart from 美时, which is reported as an existing distributor.
+- Cost Structure: Hardware per generation, field implementation and service labor, and shared sustaining engineering.
+  Labor is about 70 % of the 20-year cost of a site.
+  See [[*Commercial economics][Commercial economics]].
+
+* Block analysis and evidence
+
+** Customers and buying decision
+
+- Buyer: the hospital, through its equipment and procurement departments, with the clinical department as requester (hypothesis).
+- Users: technologists who run the scans and physicians who read the enhanced images (hypothesis).
+- Distributor segment: 美时 is a new distributor whose revenue, including development and support work, counts as incremental business (reported).
+- Purchasing process, budget source, approval time and payment terms: unknown.
+
+** Installed base
+
+- SPECT and SPECT/CT in China: 810 units at the end of 2019 in the national nuclear medicine survey, and 1,079 at the end of 2022 in a third-party count (observed in the cited article; the 2022 figure is not a survey).
+  [[https://www.cn-healthcare.com/articlewm/20230511/content-1548815.html][cn-healthcare, 2023-05-11]], accessed 2026-12-18.
+- PET and PET/CT in China: 404 units at the end of 2019 and 873 at the end of 2022, from the same article.
+- Foreign makers such as GE, Siemens and Philips hold over 90 % of the installed nuclear medicine equipment, according to a third-party report citing the 2023 medical device blue book (not checked against the original).
+  [[https://www.qianzhan.com/analyst/detail/220/240109-886727d9.html][Qianzhan, 2024-01-09]], accessed 2026-12-18.
+- A 2024 national nuclear medicine survey exists, but its unit counts were not found.
+- MR sales in China were about 2,251 units in 2023, from a forecasting paper on equipment recycling; the installed base of CT and MR is unknown here.
+  [[https://www.sciengine.com/doi/pdf/9330639E891344299B64E2390DC378DF][SciEngine]], accessed 2026-12-18.
+- The addressable market, the share of sites with budget and need, and the reachable share are not estimated.
+
+** Value proposition
+
+- Image enhancement of low-dose or short acquisitions; SupSPECT supports dose fractions of 1/2, 1/4 and 1/8 (observed in the code).
+- Shorter scan time may matter more than dose to SPECT customers (hypothesis).
+- The first registered claim is image enhancement, and a low-dose or shorter-acquisition claim needs clinical evidence, as [[file:nativeCore.org::*Classification and pathway][Classification and pathway]] describes.
+- No disruption to clinical work: parallel routing to PACS and the appliance, and a fail-safe rule that originals always reach PACS (design, see [[file:nativeCore.org][nativeCore.org]]).
+- Long service life through maintenance terms and planned hardware generations, as [[file:nativeCore.org::*Hardware lifecycle][Hardware lifecycle]] describes.
+- The value to the hospital in money, such as extra scans per day or less tracer, is not measured.
+
+** Alternatives
+
+- Deep-learning reconstruction from the scanner makers, bought with a new scanner or as an upgrade.
+  GE HealthCare's Clarify DL reduces noise in bone SPECT and runs on its Xeleris V and StarGuide platforms; FDA cleared it on 2025-01-03 (observed in the FDA summary).
+  GE reports better-rated resolution in 98 % of exams in its reader evaluation (vendor claim).
+  Its availability and price in China are unknown.
+  [[https://fda.innolitics.com/device/K241350][FDA K241350 summary]] and [[https://www.gehealthcare.com/en/about/newsroom/press-releases/ge-healthcare-announces-fda-510k-clearance-for-aurora-a-new-dual-head-spectct-system-and-clarify-dl-its-ai-powered-deep-learning-image-reconstruction-technology][GE press release, 2025-05]], accessed 2026-12-19.
+- Third-party AI enhancement in China: 影动医疗 reports NMPA registration of RaDynSPECT and RaDynCT, deep-learning enhancement for fast and low-dose SPECT and CT, offered to hospitals and third-party imaging centers (vendor announcement, not checked in the NMPA database).
+  This is the closest direct competitor to SupSPECT found so far; its price and installed base are unknown.
+  [[https://news.pedaily.cn/20230711/62637.shtml][pedaily, 2023-07-11]], accessed 2026-12-19.
+- Deep-learning CT reconstruction is moving toward standard clinical use in China, with a multi-center national research project on AI iterative reconstruction started in January 2026 (news report).
+  [[https://news.bjd.com.cn/2026/01/24/11544043.shtml][bjd.com.cn, 2026-01-24]], accessed 2026-12-19.
+- MR deep-learning reconstruction from scanner makers, including domestic makers, is a likely substitute for SupMR (hypothesis; products and prices not checked).
+- Standard dose and standard scan time, which is the current practice and costs the hospital nothing extra.
+- The existing ~subtle-edge-docker~ business on workstations, which customers may compare with the appliance.
+
+** Channels and relationships
+
+- Direct sales and distributor sales; the share of each and the distributor margin are unknown.
+- Implementation: a site survey, installation, network and PACS setup, on-site validation and training.
+- Support: remote support, monitoring without patient data, a yearly preventive visit and unplanned visits.
+- Renewal: a 5-year maintenance term, offered 12 months before the current term ends.
+
+** Revenue streams and charging basis
+
+- Initial sale: appliance with software license and the guaranteed first 5-year maintenance term.
+  The company sets a price floor of 100,000 RMB per new dedicated appliance, excluding VAT (reported).
+  The actual list price, discounts and whether software is priced separately are unknown.
+- Paid maintenance: one fee per 5-year term from year 6, covering repair, spare parts, software updates, security patches and service.
+  Whether a hardware generation move is included in the term fee is an open commercial decision.
+- Distributor services: development, integration and support work for distributors such as 美时, charged per project or per term (charging basis unknown).
+- Charging per study or per scan is a possible alternative and has not been examined.
+
+** Key resources and capabilities
+
+- The Rust port of the SupSPECT inference pipeline works as a command-line tool (observed).
+- The Native Core, the inference runtime and the hardware lifecycle plan are designs, not yet built (observed in [[file:nativeCore.org][nativeCore.org]]).
+- Registration status of each product on the new architecture is unknown.
+
+* Commercial economics
+
+All figures are in RMB, excluding VAT, at constant 2026 prices, per site with one appliance.
+They are assumptions to replace with supplier quotes and actual labor costs.
+They exclude initial R&D, first registration, sales and marketing, distributor margin and taxes.
+
+** Cost assumptions
+
+- Hardware per generation, bought at years 0, 5, 10 and 15:
+  - Compact industrial PC or workstation with an RTX PRO 4000 Blackwell, ECC memory, an industrial NVMe and a second network card: 28,000.
+    A Level 1 appliance with a reused card from stock lowers this by about 11,600, and an RTX PRO 2000 by about 6,000.
+    A SupECT Engine appliance has no GPU, which also lowers it by about 11,600, as [[*SupECT Engine without a GPU][SupECT Engine without a GPU]] shows.
+  - Build, operating system image and burn-in: 2,000.
+  - Spares pool at 10 % of the hardware: 2,800.
+- Hardware maintenance per generation: a 5-year vendor on-site warranty at 3,000, and scheduled SSD and fan replacement at 1,000.
+- Third-party software: Ubuntu Pro and similar at 200 per year; CUDA and TensorRT have no license fee.
+- Engineering labor: 1,500 per person-day.
+- Clinical implementation:
+  - First installation: 4 person-days on site, 3,000 travel, 3 person-days of remote setup and 2 person-days of training, 16,500 in total.
+  - Each hardware generation move: 2 person-days on site, 2,500 travel and 1 person-day remote, 7,000 in total.
+- Service per year: 4 person-days of remote support, one preventive visit of 1 person-day plus 2,000 travel, and an unplanned visit every 2 years, 11,250 in total.
+- Shared fixed costs:
+  - Sustaining engineering: 2 engineers at 500,000 per year each, plus 200,000 per year for penetration tests and other cybersecurity work, 1,200,000 per year in total.
+  - Each hardware generation move: 1,500,000 for porting, validation and the registration change, 3 times in 20 years.
+- Installed base: 100 sites in the base case, shown also at 50 and 200 sites.
+
+** Variable cost per site
+
+Variable costs grow with each site.
+
+- First term, years 1 to 5: 110,550.
+  Hardware 32,800, hardware maintenance 4,000, third-party software 1,000, first installation 16,500 and service 56,250.
+- Each later term, years 6 to 20: 101,050.
+  Hardware 32,800, hardware maintenance 4,000, third-party software 1,000, generation move 7,000 and service 56,250.
+- 20 years: 413,700.
+
+** Shared fixed cost per site
+
+Fixed costs are shared across the installed base.
+At 100 sites each site carries:
+
+- Sustaining engineering: 12,000 per year, 60,000 per term and 240,000 over 20 years.
+- Hardware generation moves: 15,000 per later term and 45,000 over 20 years.
+
+** Full cost per site over 20 years
+
+At 100 sites:
+
+- Hardware: 131,200.
+- Hardware maintenance: 16,000.
+- Third-party software: 4,000.
+- Sustaining engineering: 240,000.
+- Hardware generation moves: 45,000.
+- Implementation: 37,500.
+- Service: 225,000.
+- Total: 698,700, or about 34,900 per year.
+
+By term at 100 sites:
+
+- First term: 170,550.
+- Each later term: 176,050, of which 32,800 is hardware.
+
+The result depends strongly on the installed base:
+
+- 50 sites: 983,700 over 20 years, or 49,200 per year.
+- 100 sites: 698,700, or 34,900 per year.
+- 200 sites: 556,200, or 27,800 per year.
+
+With 3 % yearly growth in labor costs instead of constant prices, the 100-site total rises to about 882,000.
+
+** Break-even prices
+
+The price of a term covers its full cost at break-even, before margin and VAT:
+
+- First term, sold with the appliance:
+  - 50 sites: 230,550.
+  - 100 sites: 170,550.
+  - 200 sites: 140,550.
+- Each paid term:
+  - 50 sites: 251,050.
+  - 100 sites: 176,050, or about 35,200 per year.
+  - 200 sites: 138,550.
+
+At the price floor of 100,000, an initial sale that includes the guaranteed 5-year term has a contribution of −10,550 per site before any shared cost.
+At 100 sites, the initial sale reaches break-even at 170,550.
+
+** SupECT Engine without a GPU
+
+The figures above assume a GPU in every appliance.
+SupECT Engine runs on the CPU, as [[file:nativeCore.org::*Every product runs on the CPU or the GPU][Every product runs on the CPU or the GPU]] decides, so its appliance has no card.
+Without the RTX PRO 4000 and its share of the spares pool, hardware falls by about 12,760 per generation, or 51,040 over 20 years.
+
+- First term: variable cost 97,790 instead of 110,550, so the initial sale at 100,000 has a contribution of about +2,210 per site instead of −10,550, before any shared cost.
+- Full cost over 20 years at 100 sites: about 647,700 instead of 698,700.
+- A smaller chassis without a GPU slot could lower the hardware further; that needs a supplier quote.
+
+** Sensitivities
+
+- Labor is about 70 % of the 20-year cost and hardware about 21 %, so service effort and sustaining engineering move the result most.
+- One appliance running more than one product, such as SupSPECT and SupMR, shares the hardware, visits and service, so the cost per product falls.
+- Service effort per site is an assumption; actual remote and on-site hours from the existing business would replace it.
+- Hospital payment terms and acceptance delays change working capital but not cost; they are unknown.
+
+* Industry and timing
+
+- Nuclear medicine equipment in China grew quickly from 2019 to 2022, as the installed base figures show.
+- Changes to the large medical equipment configuration licensing in 2023 affect nuclear medicine and radiotherapy purchases, as the cited cn-healthcare article discusses; the effect on this business is unknown.
+- Compact industrial PCs now take full-height workstation GPUs of about 140 W, such as the RTX PRO 4000 Blackwell, which makes a headless appliance practical.
+
+* Decision analysis
+
+This section applies the business development workflow to the open commercial decisions.
+It contains judgments, not results; results go to [[*Validation evidence][Validation evidence]] only after a test is executed.
+
+** Decisions to make
+
+- Hardware platform: which GPU from the candidates in [[file:nativeCore.org::*Compute][Compute]] for SupCT and SupMR, which appliance supplier, and whether SupECT Engine uses the same chassis without a card.
+  - Owner: R&D lead with procurement.
+  - Why now: the platform specification and the cost per site depend on it, and supplier lead times are long.
+  - Evidence needed: benchmarks on real series, GPU memory use on current sites, supplier quotes with lifecycle terms.
+- Price of the initial sale and of the paid maintenance term.
+  - Owner: the commercial team, with R&D advising.
+  - Why now: the business unit starts on 2027-01-01, and every quote needs a price.
+  - Evidence needed: break-even prices from [[*Break-even prices][Break-even prices]], competitor prices, and hospital responses to concrete quotes.
+- First product and channel to push.
+  - Owner: the business unit lead with the CEO.
+  - Why now: sales, implementation and registration capacity can serve one focus well before several.
+  - Evidence needed: the comparison in [[*Opportunity comparison][Opportunity comparison]].
+- Registration pathway for each product on the new architecture.
+  - Owner: regulatory affairs.
+  - Why now: it is likely the critical path to the first sale.
+  - Evidence needed: classification, and whether the new architecture is a change to an existing registration or a new one.
+
+** Opportunity comparison
+
+The ratings are judgments from the evidence in this document; "unknown" marks missing evidence, not a low rating.
+
+- SupECT Engine, sold as SupSPECT directly to nuclear medicine departments:
+  - Customer need: plausible, because shorter SPECT scans raise throughput and comfort (hypothesis).
+  - Evidence: the Rust pipeline works (observed); no hospital purchase evidence.
+  - Reachability: unknown; depends on existing hospital relationships.
+  - Delivery: strongest of the three, with small volumes and a working port.
+  - Economics: the lowest hardware cost, because its appliance has no GPU.
+  - Competition: a registered domestic competitor (RaDynSPECT) and scanner-maker reconstruction (GE Clarify DL).
+  - Market: about 1,079 SPECT units in China at the end of 2022.
+- SupMR, through 美时 and its MR channel:
+  - Customer need: reported by the distributor relationship; development and support demand exists (reported).
+  - Evidence: an existing distributor relationship (reported), whose revenue counts in full.
+  - Reachability: highest, because one partner reaches many sites.
+  - Delivery: API and packaging work for the partner, plus support.
+  - Economics: services revenue arrives early; the distributor margin is unknown.
+  - Competition: MR makers' own deep-learning reconstruction (hypothesis).
+  - Market: larger than SPECT; installed base unknown here.
+- SupCT:
+  - Core R&D is led by headquarters and is not a short-term focus of the business unit (reported).
+  - Highest compute cost and the strongest scanner-maker competition.
+  - Judgment: hold until the headquarters proof of concept reports.
+
+Judgment: SupSPECT and SupMR through 美时 are complementary rather than exclusive, because one tests direct hospital sales and the other tests partner-led sales on the same Native Core.
+SupMR through 美时 offers the earliest revenue evidence, and SupSPECT offers the cheapest delivery.
+
+** Riskiest assumptions
+
+Ordered by how much each could change the business model if wrong:
+
+1. Hospitals pay at least the break-even price, about 170,000 for the initial sale with 5 years of maintenance at 100 sites, for third-party enhancement when scanner makers and a domestic competitor offer alternatives.
+   If wrong, the appliance business does not cover its costs at any realistic volume.
+2. The installed base reaches about 100 sites.
+   If it stays near 50, the full cost per site rises by about 40 %.
+3. Customers renew paid 5-year maintenance terms.
+   If renewal is low, the 20-year model collapses to a 5-year one, and the hardware generation plan serves few sites.
+4. Field effort matches the assumptions: 16,500 per installation and 11,250 per year of service.
+   Service is the largest cost item, so doubling the effort raises the 20-year cost by about 38 %.
+5. Registration timing allows sales in 2027.
+6. Hardware costs about 32,800 per generation.
+   This is the least risky, because quotes resolve it quickly.
+
+* Validation evidence
+
+No commercial validation test has been executed for this model.
+Prices, purchase intent, service effort and maintenance renewal rates remain unvalidated.
