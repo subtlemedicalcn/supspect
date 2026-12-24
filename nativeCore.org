@@ -102,6 +102,44 @@ Its main abilities:
   The master keys stay in our offline key store, so after a TPM clear, a motherboard repair or a replacement appliance, we re-provision the new TPM and revoke the old license, as [[*Spares and preventive replacement][Spares and preventive replacement]] describes.
 - Development and CI use a software TPM simulator, such as ~swtpm~, so tests need no hardware.
 
+How a model reaches the GPU or CPU memory:
+
+1. At release, each model version is converted to safetensors, so it loads from memory, and encrypted with its own random AES-256-GCM data key.
+   The data key and our Ed25519 license-signing key stay in the offline key store.
+2. ~subtle-native provision~ creates the appliance key and writes a request file with its public half and, with a TPM, the TPM's endorsement certificate.
+3. The offline key store checks the request and issues a signed license: the products and models allowed, an expiry, the key store type, and the data keys wrapped to the appliance key.
+4. At start, the core checks the license signature against our public key built into the program, unwraps the data keys through the key store, decrypts the models in memory, where the GCM tag also catches a damaged or altered file, and wipes the buffers after loading.
+
+The key store is an interface with two implementations, chosen at provisioning:
+
+- ~tpm~: the appliance key is created in the TPM, cannot be exported, and works only in the Secure Boot state (PCR 7), as above; the Rust crate ~tss-esapi~ implements it.
+- ~file~: for machines without TPM 2.0, as [[*Machines without TPM 2.0][Machines without TPM 2.0]] describes.
+
+*** Machines without TPM 2.0
+
+Some old machines in the field have no TPM 2.0, and they still need to run SupSPECT.
+They use the ~file~ key store, with the rest of the scheme unchanged:
+
+- The appliance key is created in software, and its private half is stored in ~/var/lib/subtle/native/keys~, encrypted with a key derived from the motherboard UUID, the system disk serial and ~/etc/machine-id~.
+- Copying the disk or the files to another machine therefore fails, and replacing the motherboard or the system disk needs a new license.
+- Root on the machine, with the program reverse-engineered, can rebuild the key; this is the residual risk, recorded in the cybersecurity file.
+- It is still far stronger than the current Subtle apps, whose model key is a hash of the app name, ID and version, readable from the program by anyone.
+
+Without TPM 2.0, only SupSPECT on the CPU runs, and any GPU use requires TPM 2.0; SupPET, SupCT and SupMR are excluded too.
+Three places enforce it, so that neither a configuration edit nor a copied license gets around it:
+
+- The license: the offline key store issues a ~file~ license only for SupSPECT on the CPU, and the license records ~key_store: "file"~.
+- The core: with a ~file~ key store, it refuses to start when any other product is configured, when any product is set to ~auto~ or ~cuda~, or when the CUDA build is installed.
+- The installer: ~install.sh~ installs the CUDA build only with TPM 2.0, and ~provision --key-store file~ refuses while it is installed.
+
+Further rules:
+
+- ~provision~ uses the TPM when it finds TPM 2.0, and uses ~file~ only when asked with ~--key-store file~, so no new appliance falls back by accident.
+- ~file~ licenses expire after 1 year and are renewed by our engineers, which limits the use of a leaked key; the old machines are few, so the renewal work is small (proposed).
+- The site check reports a missing TPM and Secure Boot as warnings, not failures, when the license is a ~file~ license.
+- Many machines from about 2016 on have a firmware TPM 2.0, Intel PTT or AMD fTPM, that is only switched off; enable it before choosing ~file~.
+- A USB license dongle remains the option for an old machine that needs stronger protection, although the alternatives below reject it for appliances.
+
 *** Limits
 
 - Root access on a running appliance can still read the decrypted model from memory, so controlled SSH and permission levels stay necessary.
@@ -156,6 +194,42 @@ Both products reuse these parts unchanged:
 - Security: TPM, envelope encryption of models, signed licenses, signed upgrades, and controlled SSH; the TPM choice is explained in [[*Model keys and licenses are bound to the TPM][Model keys and licenses are bound to the TPM]].
 - Permission levels for hospital engineers, technical support and R&D.
 - Fail-safe rule: an unrecognized protocol is never enhanced, and originals still reach PACS.
+
+* Installation package
+
+The service, ~subtle-native~, installs from Debian packages for Ubuntu, delivered in an offline bundle, because hospital networks usually have no internet.
+Subtle Edge also ships Debian packages, so field engineers know the process.
+
+** File layout
+
+The layout follows the Linux filesystem standard, so that program files, configuration and data each sit where Ubuntu and systemd expect them:
+
+- ~/opt/subtle/native/~: program files that only the packages change: ~bin/~, ~lib/~ for the bundled CUDA libraries, ~models/<product>/~ and ~share/~.
+- ~/etc/subtle/native/~: the site configuration ~config.toml~ and the license, owned by root and readable by the service.
+  Other Subtle products get their own directories in ~/etc/subtle/~.
+- ~/var/lib/subtle/native/~: the queue, the images, the appliance key of the ~file~ key store, and the CUDA kernel cache, readable only by the service user.
+- ~/opt/subtle/native/data~: a link to ~/var/lib/subtle/native~, for people used to one tree.
+
+The service unit keeps ~/opt~ read-only to the service and lets it write only to ~/var/lib/subtle/native~, which separates executable from writable files, as the cybersecurity file needs.
+Backing up ~/etc/subtle/native~ restores a site; the packages restore the rest.
+
+** Packages
+
+- ~subtle-native~: the CPU build, about 7 MB, for SupECT Engine appliances and machines without TPM 2.0.
+- ~subtle-native-cuda~: the CUDA build, about 730 MB, with the CUDA libraries it needs in ~/opt/subtle/native/lib~, found through an ~$ORIGIN/../lib~ runpath; only the NVIDIA driver comes from the machine, as [[*Only the driver comes from the host][Only the driver comes from the host]] decides.
+  The two packages conflict, so a machine has one of them.
+- ~subtle-native-model-<product>~: a product's model, released on its own schedule, because models are versioned separately for registration.
+- The license is a per-appliance file, not a package.
+
+The packages create the ~subtle~ system user and the two directories, and enable a hardened systemd unit that starts once ~config.toml~ exists and passes ~--check~.
+Removing or purging them keeps ~/etc/subtle/native~ and ~/var/lib/subtle/native~, because the data holds patient images under the site's retention rules.
+
+** Offline bundle
+
+~subtle-native_<version>.tar~ holds the packages, ~install.sh~ and ~SHA256SUMS~, which our signing key signs.
+~install.sh~ checks the files and the signature, installs the CUDA build only on a machine with a working NVIDIA GPU and TPM 2.0 and the CPU build otherwise, installs the model packages, and runs the hardware site check.
+An upgrade installs the new bundle the same way, and a rollback installs the previous bundle's packages.
+New appliances get our Ubuntu image, installed automatically with Secure Boot, which installs the same bundle, so one package serves new appliances and old machines.
 
 * Inference runtime
 

@@ -12,7 +12,9 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
 - The first Native Core milestone is built on the ~feat/native-core~ branch: DICOM receive, crash-safe queue, SupSPECT on the CPU or the GPU, and sending with retries.
   It passed a real series from scanner to PACS in 2.6 s on an RTX 3090; its user and SRE guides are ~docs/users.org~ and ~docs/sre.org~ on that branch.
 - Output UIDs stay the same when a job runs again, so a resend or a crash no longer adds a second copy in PACS.
-- The site check, ~subtle-core site-check~, tests an appliance against the minimum requirements, including TPM 2.0 and Secure Boot, then checks the configured service with a SupSPECT canary on synthetic data.
+- The service is named ~subtle-native~ and installs from Debian packages in an offline bundle: a CPU package, a CUDA package with its CUDA libraries, and model packages.
+  They passed an offline install and a real series under systemd in Ubuntu 24.04 containers; see [[file:nativeCore.org::*Installation package][Installation package]].
+- The site check, ~subtle-native site-check~, tests an appliance against the minimum requirements, including TPM 2.0 and Secure Boot, then checks the configured service with a SupSPECT canary on synthetic data.
 - The general pipeline practices are in [[file:bestPractices.org][bestPractices.org]].
 - The Native Core design and the regulatory work design are drafted in [[file:nativeCore.org][nativeCore.org]].
 - The inference runtime is drafted: portability across GPUs, drivers, CUDA and TensorRT versions, warm-up, and speed techniques.
@@ -37,6 +39,9 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
 - Outputs keep the input's UID root and Image Type by default; Subtle Medical's root =1.2.826.0.1.3680043.10.221= is our own root, which the SRE chooses with ~uid_root = "subtle"~.
   See [[file:nativeCore.org::*Outputs keep the input's UID root and Image Type by default][Outputs keep the input's UID root and Image Type by default]].
 - Model keys and licenses are bound to the TPM, with master keys kept in our offline key store.
+  Old machines without TPM 2.0 use a software key store bound to the machine, and run only SupSPECT on the CPU; any GPU use requires TPM 2.0.
+  See [[file:nativeCore.org::*Machines without TPM 2.0][Machines without TPM 2.0]].
+- Program files go to ~/opt/subtle/native~, configuration and license to ~/etc/subtle/native~, and data to ~/var/lib/subtle/native~.
   See [[file:nativeCore.org::*Model keys and licenses are bound to the TPM][Model keys and licenses are bound to the TPM]].
 
 * Pending decisions
@@ -51,6 +56,7 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
   Neousys Nuvo-10001GC-CN is under evaluation, pending its written confirmation of card length, power and connectors.
 - Whether SupCT and SupMR fall back to the CPU, once their CPU time is measured.
 - Whether SupPET runs on the CPU too, once its model is available and its CPU time is measured.
+- The expiry of licenses for machines without TPM 2.0; 1 year is proposed.
 - Whether SupECT Engine appliances use the Level 1 chassis without a card, or a cheaper chassis without a GPU slot.
 - Whether SupMR sites mark outputs =DERIVED\SECONDARY= and reference the original series.
 - How SupMR reaches 美时's customers: our appliance, or a component inside 美时's scanner software, which changes the core's front end and the regulatory pathway.
@@ -64,4 +70,5 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
 3. Replace the cost assumptions in [[file:businessModel.org::*Cost assumptions][Cost assumptions]] with supplier quotes and actual service hours from the existing business.
 4. Count the RTX A4000 stock and its working condition, to size how many appliances and spares it covers.
 5. Send the [[file:nativeCore.org::*Appliance hardware specification][Appliance hardware specification]] to more appliance vendors for quotes.
-6. Package the service as a ~.deb~ with a systemd unit, and add automatic cleanup of received and produced images.
+6. Implement model encryption, signed licenses and the ~file~ key store, then the ~tpm~ key store, and create our signing keys in the offline key store.
+7. Add automatic cleanup of received and produced images.
