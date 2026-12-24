@@ -1,0 +1,11 @@
+#!/bin/sh
+# Never delete the configuration, the license or the data, not even on purge:
+# the data directory holds patient images, which the site's retention rules govern.
+set -e
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+fi
+if [ "$1" = purge ]; then
+    echo "subtle-native: kept /etc/subtle/native and /var/lib/subtle/native; remove them by hand under the site's retention rules."
+fi
+exit 0

@@ -1,8 +1,8 @@
 [package]
-name = "subtle-core"
+name = "subtle-native"
 version.workspace = true
 edition.workspace = true
-description = "The Subtle Native Core service with its installed products."
+description = "subtle-native: the Subtle Native Core service with its installed products."
 
 [dependencies]
 anyhow.workspace = true

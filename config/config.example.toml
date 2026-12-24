@@ -1,11 +1,11 @@
 # Subtle Native Core service configuration.
-# Install as /etc/subtle/core.toml and check it with: subtle-core --config /etc/subtle/core.toml --check
+# Install as /etc/subtle/native/config.toml and check it with: subtle-native --check
 
 [node]
 ae_title = "SUBTLE"          # AE title scanners send to
 bind = "0.0.0.0"             # clinical network address to listen on
 port = 11112
-data_dir = "/var/lib/subtle" # job queue and received and produced instances
+data_dir = "/var/lib/subtle/native"  # job queue and received and produced instances
 series_quiet_seconds = 5     # a series is complete after this long without new instances
 
 [retry]
@@ -28,7 +28,7 @@ port = 104
 
 # Installing a product = adding its table.
 [products.supspect]
-model = "/opt/subtle/models/best_spect.pth"
+model = "/opt/subtle/native/models/supspect/model.pth"
 dose = "1/2"                 # dose fraction of the site's low-dose protocol
 mix = 0.3                    # weight of the input in the output
 batch_size = 16

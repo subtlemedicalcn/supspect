@@ -1,0 +1,7 @@
+#!/bin/sh
+# A new model takes effect when the service restarts; restart it only if it is running.
+set -e
+if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
+    systemctl try-restart subtle-native.service || true
+fi
+exit 0

@@ -6,18 +6,22 @@
 CUDA_HOME ?= /usr/local/cuda-12.8
 CUDA_COMPUTE_CAP ?= 86
 CUDA_ENV = PATH=$(CUDA_HOME)/bin:$$PATH CUDA_COMPUTE_CAP=$(CUDA_COMPUTE_CAP)
-BIN ?= target/release/subtle-core
+BIN ?= target/release/subtle-native
+CUDA_BIN = target/cuda/release/subtle-native
+VERSION ?= $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+DIST ?= dist
 
-.PHONY: build build-cuda build-cpu test lint fmt site-check e2e-real-data clean
+.PHONY: build build-cuda build-cpu test lint fmt site-check e2e-real-data package package-cpu package-cuda package-model bundle clean
 
 build:  ## Debug build of every crate, CPU only
 	cargo build --workspace
 
-build-cuda:  ## Release build of the service with CUDA; it falls back to the CPU when no GPU is usable
-	$(CUDA_ENV) cargo build --release -p subtle-core --features cuda
+build-cuda:  ## Release build of the service with CUDA, in target/cuda, finding its CUDA libraries in ../lib
+	$(CUDA_ENV) RUSTFLAGS='-C link-arg=-Wl,-rpath,$$ORIGIN/../lib' \
+		cargo build --release -p subtle-native --features cuda --target-dir target/cuda
 
 build-cpu:  ## Release build of the service without CUDA, for machines without an NVIDIA driver
-	cargo build --release -p subtle-core
+	cargo build --release -p subtle-native
 
 test:  ## Unit and end-to-end tests (no GPU or model needed)
 	cargo test --workspace
@@ -30,9 +34,9 @@ fmt:  ## Format the code
 	cargo fmt --all
 
 # Check this machine against the minimum requirements, then the configured service, after build-cuda or build-cpu:
-# make site-check CONFIG=/etc/subtle/core.toml
+# make site-check CONFIG=/etc/subtle/native/config.toml
 site-check:
-	LD_LIBRARY_PATH=$(CUDA_HOME)/lib64 $(BIN) site-check --config $(or $(CONFIG),/etc/subtle/core.toml)
+	LD_LIBRARY_PATH=$(CUDA_HOME)/lib64 $(BIN) site-check --config $(or $(CONFIG),/etc/subtle/native/config.toml)
 
 # The real model on a real series, after build-cuda or build-cpu:
 # make e2e-real-data MODEL=best_spect.pth INPUT=series.dcm WORK=/tmp/e2e DOSE=1/2 DEVICE=cpu
@@ -40,5 +44,22 @@ e2e-real-data:
 	LD_LIBRARY_PATH=$(CUDA_HOME)/lib64 DEVICE=$(or $(DEVICE),cpu) \
 		test/e2e/supspect_real_data.sh $(MODEL) $(INPUT) $(WORK) $(or $(DOSE),1/2) $(BIN)
 
+# Packages, in $(DIST); fpm builds them.
+package: package-cpu package-cuda  ## Both service packages
+
+package-cpu: build-cpu  ## subtle-native, the CPU build
+	packaging/build-deb.sh cpu $(BIN) $(VERSION) $(DIST)
+
+package-cuda: build-cuda  ## subtle-native-cuda, the CUDA build with its CUDA libraries
+	packaging/build-deb.sh cuda $(CUDA_BIN) $(VERSION) $(DIST) $(CUDA_HOME)/lib64
+
+# make package-model PRODUCT=supspect MODEL=best_spect.pth MODEL_VERSION=1.0.0
+package-model:  ## subtle-native-model-$(PRODUCT), from MODEL
+	packaging/build-model-deb.sh $(or $(PRODUCT),supspect) $(MODEL_VERSION) $(MODEL) $(DIST)
+
+bundle:  ## The offline bundle from the packages in $(DIST); GPG_KEY=<key id> signs it
+	packaging/bundle.sh $(VERSION) $(DIST) $(DIST)
+
 clean:
 	cargo clean
+	rm -rf $(DIST)

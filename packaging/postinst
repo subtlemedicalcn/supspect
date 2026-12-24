@@ -1,0 +1,30 @@
+#!/bin/sh
+# Create the service user and the configuration directory, then enable the service.
+# The service starts only once /etc/subtle/native/config.toml exists and passes --check.
+set -e
+
+if [ "$1" = configure ]; then
+    if ! getent passwd subtle >/dev/null; then
+        useradd --system --user-group --no-create-home --home-dir /var/lib/subtle/native --shell /usr/sbin/nologin subtle
+    fi
+    # Configuration and license: written by root, readable by the service only.
+    install -d -o root -g subtle -m 0750 /etc/subtle/native
+    # Patient images and the queue; systemd also creates it on start (StateDirectory).
+    install -d -m 0755 /var/lib/subtle
+    install -d -o subtle -g subtle -m 0700 /var/lib/subtle/native
+
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload
+        systemctl enable subtle-native.service >/dev/null
+        if [ -f /etc/subtle/native/config.toml ]; then
+            if /opt/subtle/native/bin/subtle-native --check >/dev/null 2>&1; then
+                systemctl restart subtle-native.service
+            else
+                echo "subtle-native: /etc/subtle/native/config.toml is not valid; run 'subtle-native --check', then 'systemctl restart subtle-native'." >&2
+            fi
+        else
+            echo "subtle-native: copy /opt/subtle/native/share/config.example.toml to /etc/subtle/native/config.toml, edit it, then run 'systemctl start subtle-native'."
+        fi
+    fi
+fi
+exit 0

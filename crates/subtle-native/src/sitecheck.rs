@@ -1,4 +1,4 @@
-//! `subtle-core site-check`: does this machine meet the appliance's minimum requirements,
+//! `subtle-native site-check`: does this machine meet the appliance's minimum requirements,
 //! and does the service work on it, end to end, as a canary before patient data arrives?
 //!
 //! The hardware thresholds follow "Minimum requirements" and "Compute" in nativeCore.org.
@@ -558,5 +558,5 @@ pub fn report(checks: &[Check]) -> bool {
 }
 
 #[cfg(test)]
-#[path = "../../../test/unit/subtle-core/sitecheck.rs"]
+#[path = "../../../test/unit/subtle-native/sitecheck.rs"]
 mod tests;

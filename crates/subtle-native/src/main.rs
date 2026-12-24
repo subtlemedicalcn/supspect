@@ -13,7 +13,7 @@ use supspect::product::{SupSpect, SupSpectConfig};
 #[command(version, about)]
 struct Args {
     /// Service configuration file.
-    #[arg(long, global = true, default_value = "/etc/subtle/core.toml")]
+    #[arg(long, global = true, default_value = "/etc/subtle/native/config.toml")]
     config: PathBuf,
 
     /// Only validate the configuration, then exit.
