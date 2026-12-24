@@ -23,13 +23,23 @@ SupSPECT already uses this definition in ~src/pipeline.rs~, so it needs no chang
 "SupCT Next" uses ~alpha~ as the weight of the enhanced image, so a SupCT value of ~alpha = 0.8~ becomes ~mix = 0.2~.
 Profiles, the CLI, logs and DICOM output descriptions use the name ~mix~ and never ~alpha~, so no profile can carry the opposite meaning.
 
-** Inference runs on the GPU only
+** Inference prefers the GPU and falls back to the CPU
 
-Every product runs inference on the GPU, and the appliance has no CPU inference path.
-One appliance configuration then serves every product, and each model is validated on one kind of backend instead of two.
-It also lets one appliance run several products, and keeps one set of spares and one supply contract.
+Every appliance has a GPU, and every product runs inference on it.
+One appliance configuration then serves every product, can run several products at once, and keeps one set of spares and one supply contract.
 The cost is a GPU in appliances that serve only SupSPECT, about 5,500 to 12,000 RMB per hardware generation depending on the card, or none for a reused card in Level 1, which is small against the 20-year cost per site in [[file:businessModel.org::*Full cost per site over 20 years][businessModel.org]].
-A CPU backend stays available for development and CI tests only, never for patient jobs.
+
+When the GPU is not usable, a product falls back to the CPU if its CPU time is acceptable, so a failed card slows the appliance down instead of stopping it.
+The fallback is never silent: the core logs it with the reason, and records the backend with each job.
+Each product's configuration chooses the policy: ~auto~ (GPU, else CPU), ~cuda~ (GPU or refuse to start) or ~cpu~.
+
+- SupSPECT has the fallback, with ~auto~ as the default.
+  On one perfusion series the CPU took 8.7 s against 0.46 s on an RTX 3090, and the outputs were identical pixel for pixel.
+- SupCT and SupMR decide when their CPU time is measured; a product whose CPU time is unacceptable uses ~cuda~ and fails the job instead, as [[*Backends and selection][Backends and selection]] describes.
+
+The cost is a second backend to validate for each product that falls back: its CPU output must meet the same acceptance criteria as its GPU output.
+The device is chosen once, when the service starts, so a GPU that fails later fails jobs until the service restarts.
+The CUDA build loads the NVIDIA driver library when it starts, so it cannot fall back on a machine without the driver; a CPU-only build serves that case.
 
 ** Model keys and licenses are bound to the TPM
 
@@ -128,7 +138,8 @@ It then tries, in order:
 1. A cached TensorRT engine that matches this machine.
 2. A newly built TensorRT engine, as described in [[*Engines built and validated on site][Engines built and validated on site]].
 3. The CUDA execution provider.
-4. A clear failure of the job, with the reason, because inference never falls back to the CPU, as [[*Inference runs on the GPU only][Inference runs on the GPU only]] decides.
+4. The CPU, for a product configured to fall back, as [[*Inference prefers the GPU and falls back to the CPU][Inference prefers the GPU and falls back to the CPU]] decides, with an alert.
+5. Otherwise a clear failure of the job, with the reason.
    The originals still reach PACS through parallel routing, and the core raises an alert.
 
 The core logs which backend it chose and why, and records it with each job.

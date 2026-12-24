@@ -1,5 +1,5 @@
 #+TITLE: Status
-#+DATE: 2026-12-23
+#+DATE: 2026-12-24
 
 * Goal
 
@@ -9,6 +9,8 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
 * Progress
 
 - The Rust port of SupSPECT inference works as a command-line tool.
+- The first Native Core milestone is built on the ~feat/native-core~ branch: DICOM receive, crash-safe queue, SupSPECT on the GPU with CPU fallback, and sending with retries.
+  It passed a real series from scanner to PACS in 2.6 s on an RTX 3090; its user and SRE guides are ~docs/users.org~ and ~docs/sre.org~ on that branch.
 - The general pipeline practices are in [[file:bestPractices.org][bestPractices.org]].
 - The Native Core design and the regulatory work design are drafted in [[file:nativeCore.org][nativeCore.org]].
 - The inference runtime is drafted: portability across GPUs, drivers, CUDA and TensorRT versions, warm-up, and speed techniques.
@@ -27,8 +29,9 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
 - Releases ship the ONNX model and bundled GPU libraries, and each appliance builds and validates its own TensorRT engine.
   The platform specification is a support matrix, not one fixed configuration.
   See [[file:nativeCore.org::*Engines built and validated on site][Engines built and validated on site]].
-- Inference runs on the GPU only, in every product, with no CPU inference path.
-  See [[file:nativeCore.org::*Inference runs on the GPU only][Inference runs on the GPU only]].
+- Every appliance has a GPU, and inference falls back to the CPU, with a warning, when the GPU is not usable and the product's CPU time is acceptable.
+  SupSPECT falls back by default; SupCT and SupMR decide once their CPU time is measured.
+  See [[file:nativeCore.org::*Inference prefers the GPU and falls back to the CPU][Inference prefers the GPU and falls back to the CPU]].
 
 - Model keys and licenses are bound to the TPM, with master keys kept in our offline key store.
   See [[file:nativeCore.org::*Model keys and licenses are bound to the TPM][Model keys and licenses are bound to the TPM]].
@@ -43,6 +46,7 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
   The appliance has two levels: Level 1 without a supplied GPU, fitted with reused RTX A4000 or RTX 4000 Ada cards, and Level 2 with a new GPU; see [[file:nativeCore.org::*Appliance levels][Appliance levels]].
   The GPU candidates are in [[file:nativeCore.org::*Compute][Compute]] and chosen by [[file:nativeCore.org::*GPU qualification][GPU qualification]]; the chassis must fit all of them.
   Neousys Nuvo-10001GC-CN is under evaluation, pending its written confirmation of card length, power and connectors.
+- Whether SupCT and SupMR fall back to the CPU, once their CPU time is measured.
 - How SupMR reaches 美时's customers: our appliance, or a component inside 美时's scanner software, which changes the core's front end and the regulatory pathway.
 - Whether a hardware generation move at the start of a paid maintenance term is included in the term price or charged separately.
 - Initial sale price and paid maintenance term price, given the break-even prices in [[file:businessModel.org::*Break-even prices][Break-even prices]].
@@ -50,8 +54,8 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
 * Next steps
 
 1. Benchmark SupSPECT on the GPU with candle and with the ONNX Runtime CUDA provider on the same volumes.
-2. Replace random output UIDs in ~src/dicom_io.rs~ with UIDs that survive a crash.
+2. Replace random output UIDs in ~crates/supspect/src/dicom_io.rs~ with UIDs that stay the same when a job runs again, and label outputs DERIVED\SECONDARY.
 3. Replace the cost assumptions in [[file:businessModel.org::*Cost assumptions][Cost assumptions]] with supplier quotes and actual service hours from the existing business.
 4. Count the RTX A4000 stock and its working condition, to size how many appliances and spares it covers.
 5. Send the [[file:nativeCore.org::*Appliance hardware specification][Appliance hardware specification]] to more appliance vendors for quotes.
-6. Restructure the repository into the Cargo workspace described in [[file:nativeCore.org::*Suggested order][Suggested order]].
+6. Package the service as a ~.deb~ with a systemd unit, and add automatic cleanup of received and produced images.
