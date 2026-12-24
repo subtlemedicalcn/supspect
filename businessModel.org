@@ -1,11 +1,12 @@
-#+TITLE: Business Model: Native AI Imaging Appliance for SupSPECT, SupCT and SupMR
+#+TITLE: Business Model: Native AI Imaging Appliance for SupECT Engine, SupCT and SupMR
 #+DATE: 2026-12-18
 
 * Business context
 
 This document describes the business model of the incremental native-architecture business of Subtle Medical in China.
 The business sells AI image enhancement for nuclear medicine and radiology as software on a headless appliance, with maintenance over a service life of up to 20 years.
-The products are SupSPECT, SupCT, SupMR and SupPET, built on the shared Native Core in [[file:nativeCore.org][nativeCore.org]].
+The products are SupECT Engine, SupCT and SupMR, built on the shared Native Core in [[file:nativeCore.org][nativeCore.org]].
+SupECT Engine covers SupSPECT and SupPET on its registration certificate, but is packaged and sold as SupSPECT for now, at a factory price of about 100,000 RMB (reported).
 
 The scope is the new architecture: Rust or C native applications, and new dedicated hardware with two Ethernet networks and no monitor.
 The existing business, which runs ~subtle-edge-docker~ on the original workstations, is outside this model and serves only as a comparison.
@@ -119,6 +120,7 @@ They exclude initial R&D, first registration, sales and marketing, distributor m
 - Hardware per generation, bought at years 0, 5, 10 and 15:
   - Compact industrial PC or workstation with an RTX PRO 4000 Blackwell, ECC memory, an industrial NVMe and a second network card: 28,000.
     A Level 1 appliance with a reused card from stock lowers this by about 11,600, and an RTX PRO 2000 by about 6,000.
+    A SupECT Engine appliance has no GPU, which also lowers it by about 11,600, as [[*SupECT Engine without a GPU][SupECT Engine without a GPU]] shows.
   - Build, operating system image and burn-in: 2,000.
   - Spares pool at 10 % of the hardware: 2,800.
 - Hardware maintenance per generation: a 5-year vendor on-site warranty at 3,000, and scheduled SSD and fan replacement at 1,000.
@@ -193,6 +195,16 @@ The price of a term covers its full cost at break-even, before margin and VAT:
 At the price floor of 100,000, an initial sale that includes the guaranteed 5-year term has a contribution of −10,550 per site before any shared cost.
 At 100 sites, the initial sale reaches break-even at 170,550.
 
+** SupECT Engine without a GPU
+
+The figures above assume a GPU in every appliance.
+SupECT Engine runs on the CPU, as [[file:nativeCore.org::*Every product runs on the CPU or the GPU][Every product runs on the CPU or the GPU]] decides, so its appliance has no card.
+Without the RTX PRO 4000 and its share of the spares pool, hardware falls by about 12,760 per generation, or 51,040 over 20 years.
+
+- First term: variable cost 97,790 instead of 110,550, so the initial sale at 100,000 has a contribution of about +2,210 per site instead of −10,550, before any shared cost.
+- Full cost over 20 years at 100 sites: about 647,700 instead of 698,700.
+- A smaller chassis without a GPU slot could lower the hardware further; that needs a supplier quote.
+
 ** Sensitivities
 
 - Labor is about 70 % of the 20-year cost and hardware about 21 %, so service effort and sustaining engineering move the result most.
@@ -213,7 +225,7 @@ It contains judgments, not results; results go to [[*Validation evidence][Valida
 
 ** Decisions to make
 
-- Hardware platform: which GPU from the candidates in [[file:nativeCore.org::*Compute][Compute]] and which appliance supplier, with GPU inference for every product.
+- Hardware platform: which GPU from the candidates in [[file:nativeCore.org::*Compute][Compute]] for SupCT and SupMR, which appliance supplier, and whether SupECT Engine uses the same chassis without a card.
   - Owner: R&D lead with procurement.
   - Why now: the platform specification and the cost per site depend on it, and supplier lead times are long.
   - Evidence needed: benchmarks on real series, GPU memory use on current sites, supplier quotes with lifecycle terms.
@@ -234,12 +246,12 @@ It contains judgments, not results; results go to [[*Validation evidence][Valida
 
 The ratings are judgments from the evidence in this document; "unknown" marks missing evidence, not a low rating.
 
-- SupSPECT, sold directly to nuclear medicine departments:
+- SupECT Engine, sold as SupSPECT directly to nuclear medicine departments:
   - Customer need: plausible, because shorter SPECT scans raise throughput and comfort (hypothesis).
   - Evidence: the Rust pipeline works (observed); no hospital purchase evidence.
   - Reachability: unknown; depends on existing hospital relationships.
   - Delivery: strongest of the three, with small volumes and a working port.
-  - Economics: the same appliance and hardware cost as the other products.
+  - Economics: the lowest hardware cost, because its appliance has no GPU.
   - Competition: a registered domestic competitor (RaDynSPECT) and scanner-maker reconstruction (GE Clarify DL).
   - Market: about 1,079 SPECT units in China at the end of 2022.
 - SupMR, through 美时 and its MR channel:

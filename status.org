@@ -3,13 +3,13 @@
 
 * Goal
 
-Build a shared Subtle Native Core for SupCT and SupSPECT, with SupSPECT as the first pilot.
+Build a shared Subtle Native Core for SupECT Engine, SupCT and SupMR, with SupSPECT, the SPECT part of SupECT Engine, as the first pilot.
 The design is in [[file:nativeCore.org][nativeCore.org]].
 
 * Progress
 
 - The Rust port of SupSPECT inference works as a command-line tool.
-- The first Native Core milestone is built on the ~feat/native-core~ branch: DICOM receive, crash-safe queue, SupSPECT on the GPU with CPU fallback, and sending with retries.
+- The first Native Core milestone is built on the ~feat/native-core~ branch: DICOM receive, crash-safe queue, SupSPECT on the CPU or the GPU, and sending with retries.
   It passed a real series from scanner to PACS in 2.6 s on an RTX 3090; its user and SRE guides are ~docs/users.org~ and ~docs/sre.org~ on that branch.
 - Output UIDs stay the same when a job runs again, so a resend or a crash no longer adds a second copy in PACS.
 - The site check, ~subtle-core site-check~, tests an appliance against the minimum requirements, including TPM 2.0 and Secure Boot, then checks the configured service with a SupSPECT canary on synthetic data.
@@ -31,9 +31,9 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
 - Releases ship the ONNX model and bundled GPU libraries, and each appliance builds and validates its own TensorRT engine.
   The platform specification is a support matrix, not one fixed configuration.
   See [[file:nativeCore.org::*Engines built and validated on site][Engines built and validated on site]].
-- Every appliance has a GPU, and inference falls back to the CPU, with a warning, when the GPU is not usable and the product's CPU time is acceptable.
-  SupSPECT falls back by default; SupCT and SupMR decide once their CPU time is measured.
-  See [[file:nativeCore.org::*Inference prefers the GPU and falls back to the CPU][Inference prefers the GPU and falls back to the CPU]].
+- Every product runs on the CPU or the GPU; SupECT Engine defaults to the CPU, and its appliance has no GPU, to keep hardware cost low against its factory price of about 100,000 RMB.
+  SupSPECT took 11.2 s per series on 6 server cores, against 0.46 s on an RTX 3090; SupCT and SupMR default to the GPU and fall back to the CPU where their CPU time is acceptable.
+  See [[file:nativeCore.org::*Every product runs on the CPU or the GPU][Every product runs on the CPU or the GPU]].
 - Outputs keep the input's UID root and Image Type by default; Subtle Medical's root =1.2.826.0.1.3680043.10.221= is our own root, which the SRE chooses with ~uid_root = "subtle"~.
   See [[file:nativeCore.org::*Outputs keep the input's UID root and Image Type by default][Outputs keep the input's UID root and Image Type by default]].
 - Model keys and licenses are bound to the TPM, with master keys kept in our offline key store.
@@ -50,6 +50,8 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
   The GPU candidates are in [[file:nativeCore.org::*Compute][Compute]] and chosen by [[file:nativeCore.org::*GPU qualification][GPU qualification]]; the chassis must fit all of them.
   Neousys Nuvo-10001GC-CN is under evaluation, pending its written confirmation of card length, power and connectors.
 - Whether SupCT and SupMR fall back to the CPU, once their CPU time is measured.
+- Whether SupPET runs on the CPU too, once its model is available and its CPU time is measured.
+- Whether SupECT Engine appliances use the Level 1 chassis without a card, or a cheaper chassis without a GPU slot.
 - Whether SupMR sites mark outputs =DERIVED\SECONDARY= and reference the original series.
 - How SupMR reaches 美时's customers: our appliance, or a component inside 美时's scanner software, which changes the core's front end and the regulatory pathway.
 - Whether a hardware generation move at the start of a paid maintenance term is included in the term price or charged separately.
@@ -57,7 +59,7 @@ The design is in [[file:nativeCore.org][nativeCore.org]].
 
 * Next steps
 
-1. Benchmark SupSPECT on the GPU with candle and with the ONNX Runtime CUDA provider on the same volumes.
+1. Benchmark SupSPECT on the CPU with candle and with ONNX Runtime on the same volumes, on a CPU from a quoted appliance.
 2. Run the site check with ~--hardware-only~ on any appliance a vendor delivers for evaluation, and send its failures to the vendor.
 3. Replace the cost assumptions in [[file:businessModel.org::*Cost assumptions][Cost assumptions]] with supplier quotes and actual service hours from the existing business.
 4. Count the RTX A4000 stock and its working condition, to size how many appliances and spares it covers.

@@ -1,10 +1,11 @@
-#+TITLE: Subtle Native Core for SupCT, SupSPECT and SupMR
+#+TITLE: Subtle Native Core for SupCT, SupECT Engine and SupMR
 #+DATE: 2026-12-11
 
 This document applies the "SupCT Next" design to both SupCT and SupSPECT.
 "SupCT Next" proposes a headless appliance with a native Rust runtime, a crash-safe streaming pipeline, profile-based post-processing, and layered model protection.
 The idea carries over to both products as one shared Native Core with two pipeline shapes, not as one design copied twice.
 SupMR uses the same core; its differences are in [[*SupMR on the Native Core][SupMR on the Native Core]].
+SupSPECT is part of the SupECT Engine product, together with SupPET; this document says SupSPECT where only the SPECT part is meant.
 General engineering practices for DICOM inference pipelines are in [[file:bestPractices.org][bestPractices.org]] and are not repeated here.
 
 * Decisions
@@ -23,23 +24,37 @@ SupSPECT already uses this definition in ~src/pipeline.rs~, so it needs no chang
 "SupCT Next" uses ~alpha~ as the weight of the enhanced image, so a SupCT value of ~alpha = 0.8~ becomes ~mix = 0.2~.
 Profiles, the CLI, logs and DICOM output descriptions use the name ~mix~ and never ~alpha~, so no profile can carry the opposite meaning.
 
-** Inference prefers the GPU and falls back to the CPU
+** Every product runs on the CPU or the GPU
 
-Every appliance has a GPU, and every product runs inference on it.
-One appliance configuration then serves every product, can run several products at once, and keeps one set of spares and one supply contract.
-The cost is a GPU in appliances that serve only SupSPECT, about 5,500 to 12,000 RMB per hardware generation depending on the card, or none for a reused card in Level 1, which is small against the 20-year cost per site in [[file:businessModel.org::*Full cost per site over 20 years][businessModel.org]].
+Every product supports both the CPU and the GPU, and its configuration chooses the policy: ~cpu~, ~auto~ (GPU, else CPU) or ~cuda~ (GPU or refuse to start).
+The CPU and the GPU must give results that meet the same acceptance criteria, so each product validates both.
 
-When the GPU is not usable, a product falls back to the CPU if its CPU time is acceptable, so a failed card slows the appliance down instead of stopping it.
+SupECT Engine defaults to ~cpu~, and its appliance has no GPU.
+SupECT Engine is the product on the registration certificate, covering SupSPECT and SupPET; it is sold as SupSPECT for now, at a factory price of about 100,000 RMB, so its hardware cost must stay low.
+Leaving out the GPU saves about 5,500 to 12,000 RMB per hardware generation, depending on the card, and allows a smaller chassis with a smaller power supply.
+
+- SupSPECT on the CPU, one perfusion series of 60 slices of 128 × 128, on one socket of a 2019 Xeon Silver 4210R at 2.4 GHz:
+  - 4 cores: 13.7 s; 6 cores: 11.2 s; 8 cores: 9.9 s; 10 cores: 9.2 s; 20 cores: 8.2 s; an RTX 3090 took 0.46 s.
+  - The times cover the whole command: model loading, inference and DICOM writing; memory peaked at about 0.65 GB.
+  - The CPU and GPU outputs were identical pixel for pixel.
+  - From scanner send to PACS receipt, the whole chain took 10.2 s on 20 cores.
+- Because of [[*Parallel routing at the hospital][Parallel routing at the hospital]], the originals never wait for the enhanced series, and one appliance at about 11 s per series handles about 300 series an hour, far more than a SPECT department sends.
+- SupPET's CPU time is not measured, because its model is not available yet.
+  A whole-body PET volume has about 15 to 30 times the voxels of a SPECT volume, so a model of SupSPECT's size would take a few minutes per study on the CPU (estimate).
+  Measure it before SupPET ships; if it is unacceptable, SupPET appliances get a GPU.
+- Measure the CPU of each quoted appliance with the site check's canary, because desktop CPUs differ from the server CPU measured here.
+
+SupCT and SupMR default to ~auto~ on an appliance with a GPU, as [[*Compute][Compute]] specifies, because their volumes are large.
+When the GPU is not usable, they fall back to the CPU, slower, instead of stopping, if their CPU time is acceptable; otherwise the site sets ~cuda~ and jobs fail instead, as [[*Backends and selection][Backends and selection]] describes.
 The fallback is never silent: the core logs it with the reason, and records the backend with each job.
-Each product's configuration chooses the policy: ~auto~ (GPU, else CPU), ~cuda~ (GPU or refuse to start) or ~cpu~.
 
-- SupSPECT has the fallback, with ~auto~ as the default.
-  On one perfusion series the CPU took 8.7 s against 0.46 s on an RTX 3090, and the outputs were identical pixel for pixel.
-- SupCT and SupMR decide when their CPU time is measured; a product whose CPU time is unacceptable uses ~cuda~ and fails the job instead, as [[*Backends and selection][Backends and selection]] describes.
+The costs:
 
-The cost is a second backend to validate for each product that falls back: its CPU output must meet the same acceptance criteria as its GPU output.
-The device is chosen once, when the service starts, so a GPU that fails later fails jobs until the service restarts.
-The CUDA build loads the NVIDIA driver library when it starts, so it cannot fall back on a machine without the driver; a CPU-only build serves that case.
+- Two appliance configurations, with and without a GPU, split spares and supply; one chassis for both keeps that small, as [[*Appliance levels][Appliance levels]] describes.
+- A SupECT Engine appliance runs SupCT or SupMR only after a GPU is fitted.
+- Each product validates two backends.
+- The device is chosen once, when the service starts, so a GPU that fails later fails jobs until the service restarts.
+- The CUDA build loads the NVIDIA driver library when it starts, so it cannot fall back on a machine without the driver; SupECT Engine appliances use the CPU-only build.
 
 ** Outputs keep the input's UID root and Image Type by default
 
@@ -158,7 +173,7 @@ It then tries, in order:
 1. A cached TensorRT engine that matches this machine.
 2. A newly built TensorRT engine, as described in [[*Engines built and validated on site][Engines built and validated on site]].
 3. The CUDA execution provider.
-4. The CPU, for a product configured to fall back, as [[*Inference prefers the GPU and falls back to the CPU][Inference prefers the GPU and falls back to the CPU]] decides, with an alert.
+4. The CPU, for a product configured to fall back or to run on the CPU, as [[*Every product runs on the CPU or the GPU][Every product runs on the CPU or the GPU]] decides, with an alert.
 5. Otherwise a clear failure of the job, with the reason.
    The originals still reach PACS through parallel routing, and the core raises an alert.
 
@@ -260,6 +275,9 @@ The appliance comes in two levels that share the software, the operating system 
   - When the stock of a card model runs out, a failed card is replaced by a Level 2 card.
 - Level 2, Standard: the supplier delivers the complete appliance with a new GPU, and its warranty covers the whole appliance, GPU included.
 
+A SupECT Engine appliance is the Level 1 appliance without a card, as [[*Every product runs on the CPU or the GPU][Every product runs on the CPU or the GPU]] decides, so a GPU can be fitted later for another product.
+A cheaper chassis without a GPU slot is possible if SupECT Engine sells alone, at the cost of a third configuration (open).
+
 Prefer one chassis model for both levels, so that spares, the operating system image and the supplier contract are shared.
 A chassis that takes the Level 1 cards also takes every Level 2 card, as [[*Compute][Compute]] describes.
 
@@ -270,6 +288,7 @@ A quote must meet every minimum; the subsections below give the full specificati
 - Storage: one M.2 NVMe of 1 TB.
 - Memory: 32 GB.
 - GPU:
+  - SupECT Engine: none.
   - Level 1: none supplied; the chassis takes the reused cards listed in [[*Compute][Compute]].
   - Level 2: a new card equivalent to an RTX A4000 or better, as [[*GPU qualification][GPU qualification]] defines.
 - Integrated graphics: a CPU with integrated graphics and a display output, not an "F" model.
@@ -284,6 +303,7 @@ A quote must meet every minimum; the subsections below give the full specificati
 
 The site check, ~subtle-core site-check --hardware-only~, tests a delivered appliance against these minimums and exits with an error if one is not met.
 It also checks GPU ECC and the clinical link speed; the SRE guide, ~docs/sre.org~ on ~feat/native-core~, describes every check.
+For a SupECT Engine appliance, ~--no-gpu~ skips the GPU checks.
 
 ** Form and network
 
@@ -296,7 +316,7 @@ It also checks GPU ECC and the clinical link speed; the SRE guide, ~docs/sre.org
 
 - GPU: one NVIDIA professional workstation card (RTX PRO Blackwell, RTX Ada or RTX A series), Ampere generation or later, with at least 16 GB of GPU memory with ECC.
   - Consumer GeForce cards are not accepted, because they lack ECC, change board revisions often and have short supply.
-  - Every appliance has a GPU, including those that serve only SupSPECT.
+  - Appliances for SupCT and SupMR have a GPU; SupECT Engine appliances have none, as [[*Every product runs on the CPU or the GPU][Every product runs on the CPU or the GPU]] decides.
   - Performance reference: RTX A4000, 16 GB, as [[*GPU qualification][GPU qualification]] describes.
   - Level 1 reused cards, from our old machines, never bought new:
     - RTX A4000, 16 GB, Ampere, 140 W, full-height single-slot, 241 mm, 6-pin power.
@@ -313,7 +333,7 @@ It also checks GPU ECC and the clinical link speed; the SRE guide, ~docs/sre.org
   - Cooling for a 140 W card under sustained load.
   A Level 2-only chassis needs to fit only its chosen card.
 - The supplier validates the exact GPU model in the exact chassis in writing, covering fit, power and cooling.
-- CPU: at least 6 cores for DICOM decoding, encoding and the job queue; prefer an embedded product line with long availability (minimum model open).
+- CPU: at least 6 cores for DICOM decoding, encoding, the job queue and, on SupECT Engine appliances, inference; prefer an embedded product line with long availability (minimum model open).
 - Memory: 32 GB ECC.
 
 ** GPU qualification
@@ -393,6 +413,9 @@ Each addition is still a hardware change recorded under design change control, a
   - 某型号旧卡库存用完后，故障卡改用等级 2 的显卡更换。
 - 等级 2，标准型：供应商交付含新 GPU 的整机，其保修覆盖整机，包括 GPU。
 
+SupECT Engine 设备即不装显卡的等级 1 设备，原因见 [[*Every product runs on the CPU or the GPU][所有产品都可在 CPU 或 GPU 上运行]]，以后可为其他产品加装 GPU。
+若 SupECT Engine 单独销售，也可选用不带 GPU 插槽的更便宜机箱，代价是多出第三种配置（待定）。
+
 两个等级优先使用同一机箱型号，以共用备件、操作系统镜像和供应商合同。
 能安装等级 1 显卡的机箱也能安装所有等级 2 显卡，详见 [[*计算][计算]]。
 
@@ -403,6 +426,7 @@ Each addition is still a hardware change recorded under design change control, a
 - 存储：一块 1 TB 的 M.2 NVMe 固态硬盘。
 - 内存：32 GB。
 - GPU：
+  - SupECT Engine：不配 GPU。
   - 等级 1：不含显卡；机箱须能安装 [[*计算][计算]] 中列出的旧卡。
   - 等级 2：一张相当于 RTX A4000 或更高的新显卡，定义见 [[*GPU 资格认证][GPU 资格认证]]。
 - 集成显卡：CPU 带集成显卡并提供显示输出，不选用 “F” 型号。
@@ -417,6 +441,7 @@ Each addition is still a hardware change recorded under design change control, a
 
 现场检查工具 ~subtle-core site-check --hardware-only~ 按以上最低要求检查交付的设备，有任何一项不满足即报错退出。
 它还检查 GPU ECC 和临床网口速率；每项检查见 ~feat/native-core~ 分支上的 SRE 指南 ~docs/sre.org~。
+对 SupECT Engine 设备，用 ~--no-gpu~ 跳过 GPU 检查。
 
 ** 形态与网络
 
@@ -429,7 +454,7 @@ Each addition is still a hardware change recorded under design change control, a
 
 - GPU：一张 NVIDIA 专业工作站显卡（RTX PRO Blackwell、RTX Ada 或 RTX A 系列），Ampere 架构或更新，显存至少 16 GB 且支持 ECC。
   - 不接受消费级 GeForce 显卡，因为它们不支持 ECC、板卡版本变更频繁且供货周期短。
-  - 每台设备都配备 GPU，包括只运行 SupSPECT 的设备。
+  - SupCT 和 SupMR 的设备配备 GPU；SupECT Engine 的设备不配 GPU，原因见 [[*Every product runs on the CPU or the GPU][所有产品都可在 CPU 或 GPU 上运行]]。
   - 性能基准：RTX A4000，16 GB，详见 [[*GPU 资格认证][GPU 资格认证]]。
   - 等级 1 旧卡，取自我方旧机器，从不新购：
     - RTX A4000，16 GB，Ampere，140 W，全高单槽，241 mm，6-pin 供电。
@@ -446,7 +471,7 @@ Each addition is still a hardware change recorded under design change control, a
   - 散热能力满足 140 W 显卡持续满载运行。
   仅用于等级 2 的机箱只需能安装所选的显卡。
 - 供应商须书面确认具体 GPU 型号在具体机箱中的安装、供电和散热均满足要求。
-- CPU：至少 6 核，用于 DICOM 解码、编码和任务队列；优先选用长期供货的嵌入式产品线（最低型号待定）。
+- CPU：至少 6 核，用于 DICOM 解码、编码、任务队列，以及 SupECT Engine 设备上的推理；优先选用长期供货的嵌入式产品线（最低型号待定）。
 - 内存：32 GB ECC。
 
 ** GPU 资格认证
@@ -585,8 +610,8 @@ Both products use the shared inference runtime described in [[*Inference runtime
 SupCT runs on the GPU with TensorRT, because its volumes and throughput are large.
 It starts with ONNX Runtime and its TensorRT execution provider, and moves to TensorRT through a C ABI, as "SupCT Next" proposes, only if a benchmark shows a gain worth the extra code.
 
-SupSPECT also runs on the GPU, with candle on CUDA at first.
-Benchmark it against the CUDA execution provider of ONNX Runtime on the same volumes before choosing its backend.
+SupSPECT runs on the CPU with candle by default, and on the GPU with candle on CUDA where an appliance has one.
+Benchmark candle against ONNX Runtime, on the CPU and with the CUDA execution provider, on the same volumes before choosing its backend.
 
 ** Image quality criteria
 
