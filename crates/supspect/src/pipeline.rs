@@ -73,21 +73,9 @@ pub fn enhance(
         pred.extend(out.flatten_all()?.to_vec1::<f32>()?);
     }
 
-    Ok(pred
-        .iter()
-        .zip(&low.data)
-        .map(|(&p, &l)| p as f64 * max_val * (1.0 - mix) + l as f64 * mix)
-        .collect())
+    Ok(pred.iter().zip(&low.data).map(|(&p, &l)| p as f64 * max_val * (1.0 - mix) + l as f64 * mix).collect())
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn percentile_matches_numpy() {
-        // np.percentile([1,2,3,4,10], 99.5) == 9.88
-        assert!((percentile(&[4., 1., 10., 3., 2.], 99.5) - 9.88).abs() < 1e-9);
-        assert_eq!(percentile(&[5.], 99.5), 5.0);
-    }
-}
+#[path = "../../../test/unit/supspect/pipeline.rs"]
+mod tests;

@@ -1,0 +1,20 @@
+[package]
+name = "subtle-native"
+version.workspace = true
+edition.workspace = true
+description = "subtle-native: the Subtle Native Core service with its installed products."
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+native-core = { path = "../native-core" }
+supspect = { path = "../supspect" }
+toml.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[features]
+cuda = ["supspect/cuda"]
+
+[dev-dependencies]
+tempfile.workspace = true

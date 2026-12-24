@@ -1,13 +1,16 @@
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
-use candle_core::{DType, Device};
+use candle_core::DType;
 use candle_nn::VarBuilder;
 use clap::Parser;
 
+use native_core::OutputConfig;
+use supspect::device::{DeviceChoice, select};
 use supspect::dicom_io::{find_series_file, load_volume, save_like_template};
 use supspect::model::UNet2D;
 use supspect::pipeline::{DoseFraction, enhance};
+use supspect::product::output_salt;
 
 /// Enhance a low-dose SPECT series with the U-Net model and write it as a new DICOM series.
 #[derive(Parser)]
@@ -41,9 +44,9 @@ struct Args {
     #[arg(long, default_value_t = 16)]
     batch_size: usize,
 
-    /// Run on CPU even if CUDA support is compiled in.
-    #[arg(long)]
-    cpu: bool,
+    /// Where to run: the GPU, falling back to the CPU when no GPU is usable (auto), the GPU only, or the CPU only.
+    #[arg(long, value_enum, default_value_t = DeviceChoice::Cpu)]
+    device: DeviceChoice,
 }
 
 fn main() -> Result<()> {
@@ -57,7 +60,11 @@ fn main() -> Result<()> {
         .unwrap_or_else(|| format!("{input_name}_subtle_mix{:02}", (args.mix * 10.0).round() as u32));
     let output_dir = args.output.unwrap_or_else(|| input_dir.with_file_name(&description));
 
-    let device = if args.cpu { Device::Cpu } else { Device::cuda_if_available(0)? };
+    let selected = select(args.device)?;
+    if let Some(reason) = &selected.fallback {
+        eprintln!("warning: {reason}; running on the CPU, many times slower");
+    }
+    let device = selected.device;
     let vb = VarBuilder::from_pth(&args.model, DType::F32, &device)
         .with_context(|| format!("loading {}", args.model.display()))?;
     let model = UNet2D::new(vb).context("model weights do not match UNet2D")?;
@@ -68,7 +75,8 @@ fn main() -> Result<()> {
     println!("Loaded {}: {}x{}x{}", file.display(), volume.frames, volume.rows, volume.cols);
 
     let enhanced = enhance(&model, &volume, args.dose, args.mix, &device, args.batch_size)?;
-    let out = save_like_template(&enhanced, &file, &output_dir, &description)?;
+    let salt = output_salt(args.dose, args.mix, &args.model)?;
+    let out = save_like_template(&enhanced, &file, &output_dir, &description, &OutputConfig::default(), &salt)?;
     println!("Wrote {}", out.display());
     Ok(())
 }

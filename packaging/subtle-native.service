@@ -1,0 +1,37 @@
+# systemd unit of the Subtle Native Core service, installed by the subtle-native packages.
+[Unit]
+Description=Subtle Native Core: DICOM image enhancement service
+Documentation=file:///opt/subtle/native/share/doc/sre.org
+After=network-online.target
+Wants=network-online.target
+# Without a configuration the service would restart in a loop; the package installs none.
+ConditionPathExists=/etc/subtle/native/config.toml
+
+[Service]
+Type=simple
+User=subtle
+Group=subtle
+ExecStartPre=/opt/subtle/native/bin/subtle-native --check
+ExecStart=/opt/subtle/native/bin/subtle-native
+Restart=on-failure
+RestartSec=10
+# /var/lib/subtle/native, owned by the service user; it holds patient images.
+StateDirectory=subtle/native
+StateDirectoryMode=0700
+Environment=CUDA_CACHE_PATH=/var/lib/subtle/native/cuda-cache
+# DICOM's well-known port 104 is below 1024.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

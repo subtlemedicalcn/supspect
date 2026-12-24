@@ -1,0 +1,35 @@
+# Subtle Native Core service configuration.
+# Install as /etc/subtle/native/config.toml and check it with: subtle-native --check
+
+[node]
+ae_title = "SUBTLE"          # AE title scanners send to
+bind = "0.0.0.0"             # clinical network address to listen on
+port = 11112
+data_dir = "/var/lib/subtle/native"  # job queue and received and produced instances
+series_quiet_seconds = 5     # a series is complete after this long without new instances
+
+[retry]
+max_send_attempts = 10
+max_process_attempts = 3
+initial_backoff_seconds = 5
+max_backoff_seconds = 600
+
+# How products identify the series they write.
+[output]
+uid_root = "input"           # "input": the input UIDs' own root; "subtle": Subtle Medical's root 1.2.826.0.1.3680043.10.221; or another organization's UID root
+image_type = []              # []: keep the input's Image Type (ORIGINAL\PRIMARY\...); ["DERIVED", "SECONDARY"] replaces its first two values
+
+# Every produced series goes to every destination.
+[[destinations]]
+name = "pacs"
+ae_title = "PACS"
+host = "192.0.2.10"
+port = 104
+
+# Installing a product = adding its table.
+[products.supspect]
+model = "/opt/subtle/native/models/supspect/model.pth"
+dose = "1/2"                 # dose fraction of the site's low-dose protocol
+mix = 0.3                    # weight of the input in the output
+batch_size = 16
+device = "cpu"               # default "cpu"; "auto": the GPU, or the CPU when no GPU is usable; "cuda": the GPU only

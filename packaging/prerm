@@ -1,0 +1,10 @@
+#!/bin/sh
+# Stop the service before its files are removed; an upgrade restarts it in postinst.
+set -e
+if [ -d /run/systemd/system ]; then
+    systemctl stop subtle-native.service || true
+    if [ "$1" = remove ]; then
+        systemctl disable subtle-native.service >/dev/null || true
+    fi
+fi
+exit 0

@@ -8,6 +8,7 @@ use dicom_core::{DataElement, PrimitiveValue, VR};
 use dicom_dictionary_std::{tags, uids};
 use dicom_object::{DefaultDicomObject, open_file};
 use dicom_pixeldata::{ConvertOptions, ModalityLutOption, PixelDecoder};
+use native_core::OutputConfig;
 
 /// Frames x rows x cols voxels in physical units (after rescale), row-major.
 pub struct Volume {
@@ -30,10 +31,9 @@ pub fn find_series_file(dir: &Path) -> Result<PathBuf> {
     match files.len() {
         0 => bail!("no files found in {}", dir.display()),
         1 => Ok(files.remove(0)),
-        n => bail!(
-            "{} contains {n} files; only a single multi-frame DICOM file per series is supported",
-            dir.display()
-        ),
+        n => {
+            bail!("{} contains {n} files; only a single multi-frame DICOM file per series is supported", dir.display())
+        }
     }
 }
 
@@ -62,22 +62,20 @@ pub fn load_volume(file: &Path) -> Result<Volume> {
     Ok(Volume { frames, rows, cols, data })
 }
 
-/// Unique DICOM UID under the UUID-derived `2.25` root.
-fn generate_uid() -> String {
-    format!("2.25.{}", uuid::Uuid::new_v4().as_u128())
-}
-
 fn put_str(obj: &mut DefaultDicomObject, tag: dicom_core::Tag, vr: VR, value: impl Into<String>) {
     obj.put(DataElement::new(tag, vr, PrimitiveValue::from(value.into())));
 }
 
 /// Write `values` (physical units) as a new series using `template` for all other attributes.
+/// UIDs and Image Type follow `output`, with `salt` naming what produced the values.
 /// The output file keeps the template's file name inside `output_dir`.
 pub fn save_like_template(
     values: &[f64],
     template: &Path,
     output_dir: &Path,
     series_description: &str,
+    output: &OutputConfig,
+    salt: &str,
 ) -> Result<PathBuf> {
     let mut obj = open_file(template).with_context(|| format!("opening {}", template.display()))?;
     let frames = obj.element_opt(tags::NUMBER_OF_FRAMES)?.map(|e| e.to_int::<usize>()).transpose()?.unwrap_or(1);
@@ -97,10 +95,20 @@ pub fn save_like_template(
     let words: Vec<u16> = stored.iter().map(|&v| if signed { v as i16 as u16 } else { v as u16 }).collect();
     obj.put(DataElement::new(tags::PIXEL_DATA, VR::OW, PrimitiveValue::U16(words.into())));
 
-    let sop_uid = generate_uid();
+    let uid = |tag| -> Result<String> { Ok(obj.element(tag)?.to_str()?.trim_end_matches(['\0', ' ']).to_string()) };
+    let series_uid = output.uid_for(&uid(tags::SERIES_INSTANCE_UID)?, salt);
+    let sop_uid = output.uid_for(&uid(tags::SOP_INSTANCE_UID)?, salt);
+    if !output.image_type.is_empty() {
+        let input: Vec<String> = match obj.element_opt(tags::IMAGE_TYPE)? {
+            Some(e) => e.to_multi_str()?.iter().map(|s| s.trim().to_string()).collect(),
+            None => Vec::new(),
+        };
+        let values: Vec<String> = output.image_type_for(&input);
+        obj.put(DataElement::new(tags::IMAGE_TYPE, VR::CS, PrimitiveValue::Strs(values.into_iter().collect())));
+    }
     let now = chrono::Local::now();
     put_str(&mut obj, tags::SERIES_DESCRIPTION, VR::LO, series_description);
-    put_str(&mut obj, tags::SERIES_INSTANCE_UID, VR::UI, generate_uid());
+    put_str(&mut obj, tags::SERIES_INSTANCE_UID, VR::UI, series_uid);
     put_str(&mut obj, tags::SOP_INSTANCE_UID, VR::UI, sop_uid.clone());
     put_str(&mut obj, tags::CONTENT_DATE, VR::DA, now.format("%Y%m%d").to_string());
     put_str(&mut obj, tags::CONTENT_TIME, VR::TM, now.format("%H%M%S%.6f").to_string());
@@ -130,3 +138,7 @@ pub fn save_like_template(
     obj.write_to_file(&out).with_context(|| format!("writing {}", out.display()))?;
     Ok(out)
 }
+
+#[cfg(test)]
+#[path = "../../../test/unit/supspect/dicom_io.rs"]
+mod tests;
