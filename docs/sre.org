@@ -135,8 +135,9 @@ These settings apply to every product.
 
 With =uid_root = "input"=, each output UID is the input UID's root, its last component removed, followed by digits derived from the input UID and everything that produced the output: the product, its dose and mix, and the model file.
 For example, series =1.3.12.2.1107.5.6.12.101008.30000026032608552829600001368= gives an output series under =1.3.12.2.1107.5.6.12.101008.=.
-Set =uid_root= to an organization root, at most 43 characters, to put every output under that root instead.
-When an input root is too long, it loses components until the digits fit; when nothing is left, the UUID-derived root =2.25= is used.
+Set =uid_root = "subtle"= to put every output under Subtle Medical's registered root, =1.2.826.0.1.3680043.10.221=, the same root Subtle Edge and the other Subtle apps use.
+Any other organization root of at most 43 characters also works, for a hospital that requires its own.
+When an input root is too long, it loses components until the digits fit; when nothing is left, Subtle Medical's root is used.
 
 The same input and the same settings always give the same UIDs.
 A series that is sent again, or processed again after a crash, then replaces the earlier output in PACS instead of adding a second copy, if PACS replaces instances it already has.
@@ -144,8 +145,9 @@ A PACS that refuses the repeat with status 0x0111, duplicate SOP instance, alrea
 A different dose, mix or model gives different UIDs, so a changed output is never mistaken for the old one.
 Changing =uid_root= changes the UIDs of later outputs too, so a series processed both before and after the change has two copies.
 
-DICOM expects UIDs under a root that the organization creating them owns.
-The default borrows the scanner maker's root; set =uid_root= to our own root where the hospital or regulatory review requires it.
+DICOM expects UIDs under a root that the organization creating them owns, which for these outputs is Subtle Medical.
+The default borrows the scanner maker's root, because some scanners and viewers handle only series under their own maker's root, such as a Philips Ingenia that refuses to print other series.
+Set =uid_root = "subtle"= where the hospital or regulatory review requires our own root and no scanner needs its maker's root.
 
 The Study Instance UID and the Frame of Reference UID are kept, so the output is in the same study as the input and aligned with it.
 

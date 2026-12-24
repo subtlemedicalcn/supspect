@@ -28,18 +28,27 @@ fn configured_root_is_used() {
 }
 
 #[test]
+fn subtle_root_is_selected_by_name() {
+    let c = OutputConfig { uid_root: "subtle".into(), ..Default::default() };
+    c.validate().unwrap();
+    let uid = c.uid_for(SERIES, "x");
+    assert!(uid.starts_with("1.2.826.0.1.3680043.10.221.") && is_valid_uid(&uid), "{uid}");
+    assert_eq!(uid.len(), 64);
+}
+
+#[test]
 fn long_or_short_input_roots_still_give_valid_uids() {
     // A 63-character UID loses components until 20 digits fit.
     let long = "1.2.840.113619.2.55.3.604688119.868.1234567890123.12345678.123";
     assert!(input_root(long).unwrap().len() <= 43);
-    // A UID with one component left after removing the last falls back to the UUID root.
+    // A UID with one component left after removing the last falls back to Subtle's root.
     assert_eq!(input_root("1.2"), None);
     let c = OutputConfig::default();
     for input in [long, "1.2", "not-a-uid"] {
         let uid = c.uid_for(input, "x");
         assert!(is_valid_uid(&uid) && !uid.ends_with('.'), "{input} -> {uid}");
     }
-    assert!(c.uid_for("1.2", "x").starts_with("2.25."));
+    assert!(c.uid_for("1.2", "x").starts_with("1.2.826.0.1.3680043.10.221."));
 }
 
 #[test]

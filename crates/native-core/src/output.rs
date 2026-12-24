@@ -9,8 +9,9 @@ use sha2::{Digest, Sha256};
 
 use crate::scp::is_valid_uid;
 
-/// UUID-derived root (ISO/IEC 9834-8), used when the input's root leaves too little room.
-pub const UUID_ROOT: &str = "2.25";
+/// Subtle Medical's registered UID root, shared with Subtle Edge and the Subtle apps.
+/// `uid_root = "subtle"` selects it, and it replaces an input root that leaves too little room.
+pub const SUBTLE_UID_ROOT: &str = "1.2.826.0.1.3680043.10.221";
 
 /// Digits of the hash kept after the root, enough to make collisions negligible.
 const MIN_DIGITS: usize = 20;
@@ -19,7 +20,8 @@ const MIN_DIGITS: usize = 20;
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OutputConfig {
-    /// `"input"`: the root of each input UID, its last component removed; or an organization UID root.
+    /// `"input"`: the root of each input UID, its last component removed; `"subtle"`: Subtle Medical's root;
+    /// or any other organization UID root.
     #[serde(default = "default_uid_root")]
     pub uid_root: String,
     /// Empty: keep the input's Image Type; otherwise these replace its first values, such as DERIVED, SECONDARY.
@@ -39,10 +41,10 @@ impl Default for OutputConfig {
 
 impl OutputConfig {
     pub fn validate(&self) -> Result<()> {
-        if self.uid_root != "input" {
+        if self.uid_root != "input" && self.uid_root != "subtle" {
             ensure!(
                 is_valid_uid(&self.uid_root) && self.uid_root.len() <= 64 - 1 - MIN_DIGITS,
-                "output.uid_root must be \"input\" or a UID root of at most {} characters, not {:?}",
+                "output.uid_root must be \"input\", \"subtle\" or a UID root of at most {} characters, not {:?}",
                 64 - 1 - MIN_DIGITS,
                 self.uid_root
             );
@@ -71,7 +73,11 @@ impl OutputConfig {
     /// `salt` names everything that changes the output, such as the product, its settings and the model,
     /// so a different output never reuses a UID.
     pub fn uid_for(&self, input_uid: &str, salt: &str) -> String {
-        let root = if self.uid_root == "input" { input_root(input_uid).unwrap_or(UUID_ROOT) } else { &self.uid_root };
+        let root = match self.uid_root.as_str() {
+            "input" => input_root(input_uid).unwrap_or(SUBTLE_UID_ROOT),
+            "subtle" => SUBTLE_UID_ROOT,
+            other => other,
+        };
         derive_uid(root, input_uid, salt)
     }
 
