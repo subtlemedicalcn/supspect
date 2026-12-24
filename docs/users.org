@@ -55,7 +55,8 @@ The enhanced series appears in PACS in the same study as the original:
 
 - its series description is the original description followed by =_subtle_mix03=, for example =Perfusion Tomo1/2_subtle_mix03=,
 - its series number is the original number plus 1000, for example 1012 for series 12,
-- its image size and slice count are the same as the original.
+- its image size and slice count are the same as the original,
+- its image type is the same as the original's, such as ORIGINAL\PRIMARY, unless your IT team configured the appliance to mark results as DERIVED\SECONDARY.
 
 The digits after =_subtle_mix= show how much of the original image is blended back into the result: =03= means 30%.
 
@@ -70,8 +71,6 @@ Results are identical either way.
 
 * Limitations of this version
 
-- The enhanced series is labelled by its description and series number only; its image type still says ORIGINAL, like the input.
-- Sending the same series twice produces two enhanced copies in PACS.
 - The appliance does not tell the sender when a series was not enhanced; your IT team can see why in the appliance's records.
 
 * Questions
@@ -83,10 +82,13 @@ Results are identical either way.
 3. Check with the "verify" button that the scanner still reaches the appliance.
 4. Ask your IT team to look the series up on the appliance; the SRE guide explains how.
 
-** Why are there two enhanced copies of the same series?
+** What happens if I send the same series twice?
 
-The original series was sent to the appliance twice, and each send produced a copy.
-Both copies have the same pixels; either can be deleted in PACS.
+The appliance enhances it again and sends a result with the same identifiers as the first one.
+PACS then normally keeps a single copy, replacing or ignoring the repeat.
+
+If two enhanced copies do appear, the appliance's settings changed between the two sends, such as the dose fraction or the model.
+They are two different results, and the newer one reflects the current settings.
 
 ** Can I send an enhanced series back to the appliance?
 

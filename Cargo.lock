@@ -1884,6 +1884,7 @@ dependencies = [
  "dicom-ul",
  "rusqlite",
  "serde",
+ "sha2",
  "tempfile",
  "toml",
  "tracing",
@@ -2612,6 +2613,7 @@ dependencies = [
  "clap",
  "native-core",
  "supspect",
+ "tempfile",
  "toml",
  "tracing",
  "tracing-subscriber",
@@ -2632,10 +2634,10 @@ dependencies = [
  "dicom-pixeldata",
  "native-core",
  "serde",
+ "sha2",
  "tempfile",
  "toml",
  "tracing",
- "uuid",
 ]
 
 [[package]]

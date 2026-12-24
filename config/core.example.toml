@@ -14,6 +14,11 @@ max_process_attempts = 3
 initial_backoff_seconds = 5
 max_backoff_seconds = 600
 
+# How products identify the series they write.
+[output]
+uid_root = "input"           # "input": the input UIDs' own root; or your organization's UID root, such as "1.2.826.0.1.3680043.xxxx"
+image_type = []              # []: keep the input's Image Type (ORIGINAL\PRIMARY\...); ["DERIVED", "SECONDARY"] replaces its first two values
+
 # Every produced series goes to every destination.
 [[destinations]]
 name = "pacs"

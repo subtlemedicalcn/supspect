@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 
+use crate::output::OutputConfig;
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
@@ -14,6 +16,9 @@ pub struct Config {
     pub destinations: Vec<Destination>,
     #[serde(default)]
     pub retry: RetryConfig,
+    /// How products identify the series they write.
+    #[serde(default)]
+    pub output: OutputConfig,
     /// Product-specific tables, such as `[products.supspect]`, read by each product.
     #[serde(default)]
     pub products: toml::Table,
@@ -128,6 +133,7 @@ impl Config {
         }
         ensure!(self.retry.max_send_attempts >= 1, "retry.max_send_attempts must be at least 1");
         ensure!(self.retry.max_process_attempts >= 1, "retry.max_process_attempts must be at least 1");
+        self.output.validate()?;
         Ok(())
     }
 

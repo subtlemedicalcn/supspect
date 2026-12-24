@@ -8,7 +8,7 @@ CUDA_COMPUTE_CAP ?= 86
 CUDA_ENV = PATH=$(CUDA_HOME)/bin:$$PATH CUDA_COMPUTE_CAP=$(CUDA_COMPUTE_CAP)
 BIN ?= target/release/subtle-core
 
-.PHONY: build build-cuda build-cpu test lint fmt e2e-real-data clean
+.PHONY: build build-cuda build-cpu test lint fmt site-check e2e-real-data clean
 
 build:  ## Debug build of every crate, CPU only
 	cargo build --workspace
@@ -28,6 +28,11 @@ lint:  ## Formatting check and clippy
 
 fmt:  ## Format the code
 	cargo fmt --all
+
+# Check this machine against the minimum requirements, then the configured service, after build-cuda or build-cpu:
+# make site-check CONFIG=/etc/subtle/core.toml
+site-check:
+	LD_LIBRARY_PATH=$(CUDA_HOME)/lib64 $(BIN) site-check --config $(or $(CONFIG),/etc/subtle/core.toml)
 
 # The real model on a real series, after build-cuda or build-cpu:
 # make e2e-real-data MODEL=best_spect.pth INPUT=series.dcm WORK=/tmp/e2e DOSE=1/2 DEVICE=auto

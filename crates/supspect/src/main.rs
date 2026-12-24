@@ -5,10 +5,12 @@ use candle_core::DType;
 use candle_nn::VarBuilder;
 use clap::Parser;
 
+use native_core::OutputConfig;
 use supspect::device::{DeviceChoice, select};
 use supspect::dicom_io::{find_series_file, load_volume, save_like_template};
 use supspect::model::UNet2D;
 use supspect::pipeline::{DoseFraction, enhance};
+use supspect::product::output_salt;
 
 /// Enhance a low-dose SPECT series with the U-Net model and write it as a new DICOM series.
 #[derive(Parser)]
@@ -73,7 +75,8 @@ fn main() -> Result<()> {
     println!("Loaded {}: {}x{}x{}", file.display(), volume.frames, volume.rows, volume.cols);
 
     let enhanced = enhance(&model, &volume, args.dose, args.mix, &device, args.batch_size)?;
-    let out = save_like_template(&enhanced, &file, &output_dir, &description)?;
+    let salt = output_salt(args.dose, args.mix, &args.model)?;
+    let out = save_like_template(&enhanced, &file, &output_dir, &description, &OutputConfig::default(), &salt)?;
     println!("Wrote {}", out.display());
     Ok(())
 }

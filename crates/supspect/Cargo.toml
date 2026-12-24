@@ -15,8 +15,8 @@ dicom-object.workspace = true
 dicom-pixeldata.workspace = true
 native-core = { path = "../native-core" }
 serde.workspace = true
+sha2.workspace = true
 tracing.workspace = true
-uuid.workspace = true
 
 [features]
 cuda = ["candle-core/cuda", "candle-nn/cuda"]

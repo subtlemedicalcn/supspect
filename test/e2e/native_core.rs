@@ -266,3 +266,28 @@ fn queue_survives_restart() {
     assert_eq!(received(&tmp.path().join("pacs")).len(), 1);
     service.stop();
 }
+
+#[test]
+fn echo_reaches_pacs_and_the_service_and_reports_a_dead_port() {
+    if !have_dcmtk() {
+        eprintln!("skipped: DCMTK not installed");
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let (port, pacs_port) = (free_port(), free_port());
+    let _pacs = start_pacs(pacs_port, &tmp.path().join("pacs"));
+    let config = config(&tmp.path().join("data"), port, pacs_port);
+    let service = Service::start(config.clone(), Box::new(|| Ok(vec![]))).unwrap();
+
+    native_core::scu::echo("SUBTLE", &config.destinations[0]).expect("C-ECHO to PACS");
+    let me = native_core::config::Destination {
+        name: "self".into(),
+        ae_title: "SUBTLE".into(),
+        host: "127.0.0.1".into(),
+        port,
+    };
+    native_core::scu::echo("CHECK", &me).expect("C-ECHO to the service");
+    let dead = native_core::config::Destination { port: free_port(), ..me };
+    assert!(native_core::scu::echo("CHECK", &dead).is_err());
+    service.stop();
+}

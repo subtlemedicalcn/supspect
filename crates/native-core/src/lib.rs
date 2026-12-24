@@ -6,6 +6,7 @@
 //! with retries. Series that no product accepts are never enhanced.
 
 pub mod config;
+pub mod output;
 pub mod product;
 pub mod scp;
 pub mod scu;
@@ -13,5 +14,6 @@ pub mod service;
 pub mod store;
 
 pub use config::Config;
+pub use output::OutputConfig;
 pub use product::{Decision, Instance, Product, ProductFactory, Series};
 pub use service::Service;

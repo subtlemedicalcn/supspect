@@ -18,6 +18,7 @@ dicom-pixeldata = "0.10.1"
 dicom-transfer-syntax-registry = "0.10.1"
 dicom-ul = "0.10"
 rusqlite = { version = "0.37", features = ["bundled"] }
+sha2 = "0.10"
 serde = { version = "1", features = ["derive"] }
 tempfile = "3"
 toml = "0.9"

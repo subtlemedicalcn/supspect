@@ -74,6 +74,7 @@ Until there is, install by hand:
 4. Copy =config/core.example.toml= to =/etc/subtle/core.toml= and edit it as described in [[*Configure][Configure]].
 5. Check the configuration: =subtle-core --config /etc/subtle/core.toml --check=.
 6. Restrict the data directory, which holds patient images: =sudo chmod 700 /var/lib/subtle=.
+7. Run the site check, as described in [[*Check the site][Check the site]].
 
 A systemd unit like the following runs the service at boot.
 It has not yet been tested on an appliance; it will be replaced by the installation package.
@@ -99,7 +100,7 @@ WantedBy=multi-user.target
 
 * Configure
 
-The configuration file has four parts.
+The configuration file has five parts.
 Unknown keys are rejected, so a typo fails =--check= instead of being ignored.
 
 ** =[node]=: the appliance as a DICOM node
@@ -124,6 +125,33 @@ The destination must accept =[node].ae_title= as the calling AE title.
 - =initial_backoff_seconds=, default 5, and =max_backoff_seconds=, default 600: the wait after each failure doubles from the initial value up to the maximum.
 
 With the defaults, the sender keeps trying an unreachable destination for about 30 minutes: it waits 5, 10, 20, 40, 80, 160 and 320 seconds, then 600 seconds twice.
+
+** =[output]=: how outputs are identified
+
+These settings apply to every product.
+
+- =uid_root=, default ="input"=: the root of the output UIDs.
+- =image_type=, default =[]=: the leading values of the output Image Type.
+
+With =uid_root = "input"=, each output UID is the input UID's root, its last component removed, followed by digits derived from the input UID and everything that produced the output: the product, its dose and mix, and the model file.
+For example, series =1.3.12.2.1107.5.6.12.101008.30000026032608552829600001368= gives an output series under =1.3.12.2.1107.5.6.12.101008.=.
+Set =uid_root= to an organization root, at most 43 characters, to put every output under that root instead.
+When an input root is too long, it loses components until the digits fit; when nothing is left, the UUID-derived root =2.25= is used.
+
+The same input and the same settings always give the same UIDs.
+A series that is sent again, or processed again after a crash, then replaces the earlier output in PACS instead of adding a second copy, if PACS replaces instances it already has.
+A PACS that refuses the repeat with status 0x0111, duplicate SOP instance, already holds that output, so the sender counts it as delivered.
+A different dose, mix or model gives different UIDs, so a changed output is never mistaken for the old one.
+Changing =uid_root= changes the UIDs of later outputs too, so a series processed both before and after the change has two copies.
+
+DICOM expects UIDs under a root that the organization creating them owns.
+The default borrows the scanner maker's root; set =uid_root= to our own root where the hospital or regulatory review requires it.
+
+The Study Instance UID and the Frame of Reference UID are kept, so the output is in the same study as the input and aligned with it.
+
+With =image_type = []=, the output keeps the input's Image Type, such as =ORIGINAL\PRIMARY\TOMO\EMISSION=.
+Values set here replace the first values and keep the rest, because NM images need their third and fourth values: =["DERIVED", "SECONDARY"]= gives =DERIVED\SECONDARY\TOMO\EMISSION=.
+It takes at most two values: the first ORIGINAL or DERIVED, the second PRIMARY or SECONDARY.
 
 ** =[products.supspect]=: SupSPECT
 
@@ -154,6 +182,72 @@ The service chooses the device once, at start: a GPU that fails later fails jobs
 
 The receiver accepts every calling AE title and does not check the called AE title.
 Restrict who can reach the port with the firewall.
+
+* Check the site
+
+** Site check
+
+=subtle-core site-check= checks the machine against the minimum requirements in =nativeCore.org=, then checks the configured service and runs a canary job through it.
+It reads only system information and a synthetic image, never patient data.
+Run it as the service user after installing and configuring, after any hardware change, and when a vendor delivers an appliance:
+
+#+begin_src sh
+sudo -u subtle env LD_LIBRARY_PATH=/usr/local/cuda-12.8/lib64 /opt/subtle/bin/subtle-core site-check --config /etc/subtle/core.toml
+#+end_src
+
+From the repository, =make site-check CONFIG=/etc/subtle/core.toml= does the same after =make build-cuda=.
+
+Each check prints PASS, WARN, FAIL or SKIP with what it found, and a summary line ends the report.
+The command exits with 1 when any check fails, and with 0 otherwise, warnings included.
+
+The hardware and platform checks:
+
+- Operating system: Ubuntu 24.04 or later.
+- CPU cores: at least 6 physical cores.
+- Memory: at least 30 GiB usable, which 32 GB installed provides.
+- ECC memory: an active ECC memory controller; a warning when the kernel does not show one, which =sudo dmidecode -t memory= can settle.
+- NVMe storage: an NVMe drive of 1 TB.
+- Integrated graphics: an Intel or AMD display controller besides the NVIDIA GPU; a server management controller, such as ASPEED, is only a warning.
+- GPU model: a professional card, not GeForce or TITAN.
+- GPU memory: at least 16 GB.
+- GPU architecture: Ampere, compute capability 8.0, or later.
+- GPU ECC: enabled; supported but disabled is a warning, because the RTX A4000 ships with ECC off: enable it with =sudo nvidia-smi -e 1= and reboot.
+- NVIDIA driver: supports CUDA 12.8 or later.
+- TPM 2.0: present and enabled.
+- Secure Boot: booted in UEFI mode with Secure Boot enabled.
+- Ethernet ports: at least 2 physical ports.
+- Clinical link speed: the fastest link at 2.5 GbE or more; 1 GbE is a warning and slower is a failure.
+  It measures the speed negotiated with the switch, so connect the clinical network first.
+
+The GPU checks look at the first GPU, which the service uses.
+
+The service checks:
+
+- Configuration: it loads and is valid.
+- Data directory: writable by the user running the check, with at least 100 GB free.
+- DICOM port: free for the service, or the service is already running there and answers C-ECHO.
+- Each destination: answers C-ECHO with the appliance's AE title.
+- SupSPECT canary: the model loads on the configured device and enhances a synthetic volume of 64 slices of 128 by 128.
+  On the CPU it is a warning, with the reason the GPU was not used.
+  In testing it took 0.25 seconds on an RTX 3090 and 8.7 seconds on the CPU.
+
+Two options narrow the check:
+
+- =--hardware-only= skips the service checks, for an appliance not configured yet, such as one a vendor delivers.
+- =--skip-inference= skips the canary, which loads the model and takes GPU memory while the service runs.
+
+** Real-data test
+
+=make e2e-real-data= sends a real series through the whole chain on one machine, with DCMTK playing the scanner and PACS:
+
+#+begin_src sh
+make build-cuda
+make e2e-real-data MODEL=/opt/subtle/models/best_spect.pth INPUT=/path/to/series.dcm WORK=/tmp/e2e DOSE=1/2 DEVICE=auto
+#+end_src
+
+It prints the time from the scanner's send to PACS receipt and the service log.
+The enhanced instance is in =/tmp/e2e/pacs=.
+Use a test or anonymized series where possible, and delete the work directory afterwards when it holds patient data.
 
 * Run and monitor
 
@@ -189,6 +283,7 @@ Watch for these warnings and errors:
 - The process is running and its last start logged =listening on=.
 - =echoscu= gets an answer, as in [[*Connect to the hospital network][Connect to the hospital network]].
 - The queue has nothing stuck, as below.
+- =subtle-core site-check --skip-inference= passes, as in [[*Site check][Site check]].
 
 ** The queue
 
@@ -239,19 +334,6 @@ Back up =/etc/subtle/core.toml= and know where the model file came from.
 
 To roll back, restore the previous binary the same way.
 The queue tables are created when missing, and their layout has not changed since the first version.
-
-* Test on site
-
-=make e2e-real-data= sends a real series through the whole chain on one machine, with DCMTK playing the scanner and PACS:
-
-#+begin_src sh
-make build-cuda
-make e2e-real-data MODEL=/opt/subtle/models/best_spect.pth INPUT=/path/to/series.dcm WORK=/tmp/e2e DOSE=1/2 DEVICE=auto
-#+end_src
-
-It prints the time from the scanner's send to PACS receipt and the service log.
-The enhanced instance is in =/tmp/e2e/pacs=.
-Use a test or anonymized series where possible, and delete the work directory afterwards when it holds patient data.
 
 * Troubleshooting
 
@@ -306,5 +388,6 @@ A corrupt or unexpected input fails the same way every time; send the logs and, 
 - The device is chosen once, at start.
 - Any calling AE title is accepted.
 - The dose fraction is set per appliance, not read from each series.
-- Outputs keep the image type ORIGINAL, and sending a series twice produces two copies in PACS.
+- An output marked DERIVED does not yet carry a Derivation Description or a reference to its source images.
+- The site check measures the negotiated link speed, not the port's maximum.
 - Model keys, licenses and disk encryption with the TPM are not implemented yet.

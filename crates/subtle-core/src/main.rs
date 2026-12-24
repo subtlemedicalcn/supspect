@@ -2,8 +2,10 @@
 
 use std::path::PathBuf;
 
+mod sitecheck;
+
 use anyhow::{Context, Result, bail};
-use clap::Parser;
+use clap::{Parser, Subcommand};
 use native_core::{Config, Product, ProductFactory, Service};
 use supspect::product::{SupSpect, SupSpectConfig};
 
@@ -11,12 +13,29 @@ use supspect::product::{SupSpect, SupSpectConfig};
 #[command(version, about)]
 struct Args {
     /// Service configuration file.
-    #[arg(long, default_value = "/etc/subtle/core.toml")]
+    #[arg(long, global = true, default_value = "/etc/subtle/core.toml")]
     config: PathBuf,
 
     /// Only validate the configuration, then exit.
     #[arg(long)]
     check: bool,
+
+    #[command(subcommand)]
+    command: Option<Cmd>,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Check this machine against the appliance's minimum requirements, then run a canary job through the
+    /// configured service; exits with 1 when any check fails.
+    SiteCheck {
+        /// Check only the hardware and platform, without a configuration.
+        #[arg(long)]
+        hardware_only: bool,
+        /// Skip loading the model and the canary inference.
+        #[arg(long)]
+        skip_inference: bool,
+    },
 }
 
 fn main() -> Result<()> {
@@ -26,6 +45,10 @@ fn main() -> Result<()> {
         )
         .init();
     let args = Args::parse();
+    if let Some(Cmd::SiteCheck { hardware_only, skip_inference }) = args.command {
+        let ok = site_check(&args.config, hardware_only, skip_inference);
+        std::process::exit(if ok { 0 } else { 1 });
+    }
     let config = Config::load(&args.config)?;
     let product_configs = parse_products(&config)?;
     if args.check {
@@ -33,11 +56,12 @@ fn main() -> Result<()> {
         return Ok(());
     }
 
+    let output = config.output.clone();
     let factory: ProductFactory = Box::new(move || {
         let mut products: Vec<Box<dyn Product>> = Vec::new();
         for p in &product_configs {
             match p {
-                ProductConfig::SupSpect(c) => products.push(Box::new(SupSpect::new(c)?)),
+                ProductConfig::SupSpect(c) => products.push(Box::new(SupSpect::new(c, &output)?)),
             }
         }
         Ok(products)
@@ -45,6 +69,24 @@ fn main() -> Result<()> {
     let service = Service::start(config, factory)?;
     service.wait();
     bail!("service stopped unexpectedly")
+}
+
+fn site_check(config_path: &std::path::Path, hardware_only: bool, skip_inference: bool) -> bool {
+    let host = sitecheck::Host::real();
+    println!("Subtle Native Core site check");
+    let mut checks = sitecheck::hardware(&host);
+    if !hardware_only {
+        match Config::load(config_path).and_then(|c| Ok((parse_products(&c)?, c))) {
+            Ok((products, config)) => checks.extend(sitecheck::service(&config, &products, skip_inference, &host)),
+            Err(e) => checks.push(sitecheck::Check {
+                group: "Service",
+                name: "Configuration".into(),
+                status: sitecheck::Status::Fail,
+                detail: format!("{e:#}; pass --config, or --hardware-only to skip the service checks"),
+            }),
+        }
+    }
+    sitecheck::report(&checks)
 }
 
 enum ProductConfig {
