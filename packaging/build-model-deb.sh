@@ -22,5 +22,5 @@ fpm -s dir -t deb -C "$stage" -p "$out" \
     --maintainer "Subtle Medical" --vendor "Subtle Medical" --license proprietary \
     --description "Subtle Native Core: $product model $version" \
     --after-install "$(dirname "$0")/model-postinst" \
-    --deb-no-default-config-files --deb-compression zst \
+    --deb-no-default-config-files --deb-compression xz \
     opt

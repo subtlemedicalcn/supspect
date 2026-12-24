@@ -128,7 +128,8 @@ fn small_machines_fail() {
         ("/sys/block/nvme0n1/size", b"1000215216"),
     ]);
     let h = host(root.path(), None, BANNER);
-    assert_eq!(os(&h).status, Status::Fail);
+    assert_eq!(os(&h, (24, 4)).status, Status::Fail, "the CUDA build needs 24.04");
+    assert_eq!(os(&h, (20, 4)).status, Status::Pass, "the CPU build runs on 20.04 and later");
     assert_eq!(memory(&h).status, Status::Fail);
     assert_eq!(nvme(&h).status, Status::Fail, "512 GB is below 1 TB");
     assert_eq!(cpu(&h).status, Status::Fail);
@@ -136,7 +137,7 @@ fn small_machines_fail() {
     assert_eq!(ports[0].status, Status::Fail);
     assert_eq!(ports[1].status, Status::Warn);
     let debian = tree(&[("/etc/os-release", b"ID=debian\nVERSION_ID=\"13\"\n")]);
-    assert_eq!(os(&host(debian.path(), None, BANNER)).status, Status::Fail);
+    assert_eq!(os(&host(debian.path(), None, BANNER), (20, 4)).status, Status::Fail);
 }
 
 #[test]

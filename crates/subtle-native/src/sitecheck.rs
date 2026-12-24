@@ -15,8 +15,8 @@ use supspect::product::SupSpect;
 
 use crate::ProductConfig;
 
-/// Ubuntu 24.04 LTS or later.
-const MIN_UBUNTU: (u32, u32) = (24, 4);
+/// Ubuntu 24.04 LTS or later for the CUDA build; the CPU build also runs on the old machines' Ubuntu 20.04.
+const MIN_UBUNTU: (u32, u32) = if cfg!(feature = "cuda") { (24, 4) } else { (20, 4) };
 /// At least 6 CPU cores.
 const MIN_CORES: usize = 6;
 /// 32 GB installed shows as about 31 GiB after firmware reservations.
@@ -111,7 +111,7 @@ impl Host {
 
 /// Every hardware and platform check from the minimum requirements; the GPU checks only when `needs_gpu`.
 pub fn hardware(host: &Host, needs_gpu: bool) -> Vec<Check> {
-    let mut out = vec![os(host), cpu(host), memory(host), ecc_memory(host), nvme(host), igpu(host)];
+    let mut out = vec![os(host, MIN_UBUNTU), cpu(host), memory(host), ecc_memory(host), nvme(host), igpu(host)];
     if needs_gpu {
         out.extend(gpu(host));
     } else {
@@ -138,7 +138,7 @@ fn os_release_value<'a>(text: &'a str, key: &str) -> Option<&'a str> {
     text.lines().find_map(|l| l.strip_prefix(key)?.strip_prefix('=')).map(|v| v.trim_matches('"'))
 }
 
-fn os(host: &Host) -> Check {
+fn os(host: &Host, min: (u32, u32)) -> Check {
     let name = "Operating system";
     let Some(text) = host.read("/etc/os-release") else {
         return check(PLATFORM, name, Status::Fail, "cannot read /etc/os-release");
@@ -147,8 +147,10 @@ fn os(host: &Host) -> Check {
     let is_ubuntu = os_release_value(&text, "ID") == Some("ubuntu");
     let version = os_release_value(&text, "VERSION_ID").and_then(version_pair);
     match version {
-        Some(v) if is_ubuntu && v >= MIN_UBUNTU => check(PLATFORM, name, Status::Pass, pretty),
-        _ => check(PLATFORM, name, Status::Fail, format!("{pretty}; Ubuntu 24.04 or later is required")),
+        Some(v) if is_ubuntu && v >= min => check(PLATFORM, name, Status::Pass, pretty),
+        _ => {
+            check(PLATFORM, name, Status::Fail, format!("{pretty}; Ubuntu {}.{:02} or later is required", min.0, min.1))
+        }
     }
 }
 

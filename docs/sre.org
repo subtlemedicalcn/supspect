@@ -31,7 +31,7 @@ Which series it accepts is listed in the user guide under "Send a series".
 * Requirements
 
 - An appliance that meets the hardware specification in =nativeCore.org=.
-- Ubuntu 24.04 or later.
+- Ubuntu 24.04 or later; the CPU build also runs on Ubuntu 20.04 and 22.04, for old machines.
 - For GPU processing: the NVIDIA driver and the CUDA 12.x runtime libraries (cuBLAS, cuRAND, cudart); CUDA 12.8 or later is needed for Blackwell cards.
 - To build: Rust with edition 2024 support and, for GPU builds, the CUDA 12.x toolkit.
 - To test the network on site: DCMTK (=sudo apt install dcmtk=), which provides =echoscu=, =storescu= and =storescp=.
@@ -67,8 +67,9 @@ The CUDA build loads the NVIDIA driver library when it starts, so it does not st
 
 =make package= builds both service packages into =dist/= with fpm, and =make bundle= packs every package there into the offline bundle:
 
-- =subtle-native=: the CPU build, about 7 MB.
-- =subtle-native-cuda=: the CUDA build with the CUDA libraries it needs (cuBLAS, cuBLASLt, cuRAND and the CUDA runtime) in =/opt/subtle/native/lib=, about 730 MB.
+- =subtle-native=: the CPU build, about 4 MB, for Ubuntu 20.04 and later.
+  =make package-cpu= compiles it in an Ubuntu 20.04 container (=make build-cpu-focal=, which needs Docker), so that it needs no newer C library than 20.04 has, and compresses it with xz, which 20.04's dpkg can unpack.
+- =subtle-native-cuda=: the CUDA build, for Ubuntu 24.04 and later, with the CUDA libraries it needs (cuBLAS, cuBLASLt, cuRAND and the CUDA runtime) in =/opt/subtle/native/lib=, about 730 MB.
   Only the NVIDIA driver comes from the machine.
   The two packages conflict, so a machine has one of them.
 - =subtle-native-model-<product>=: a product's model, from =make package-model PRODUCT=supspect MODEL=best_spect.pth MODEL_VERSION=1.0.0=.
@@ -220,7 +221,7 @@ The command exits with 1 when any check fails, and with 0 otherwise, warnings in
 
 The hardware and platform checks:
 
-- Operating system: Ubuntu 24.04 or later.
+- Operating system: Ubuntu 20.04 or later for the CPU build, and 24.04 or later for the CUDA build.
 - CPU cores: at least 6 physical cores.
 - Memory: at least 30 GiB usable, which 32 GB installed provides.
 - ECC memory: an active ECC memory controller; a warning when the kernel does not show one, which =sudo dmidecode -t memory= can settle.
@@ -414,7 +415,7 @@ A corrupt or unexpected input fails the same way every time; send the logs and, 
 - The bundle is not signed yet, because no Subtle signing key exists; compare =SHA256SUMS= with the release record.
 - Models are not encrypted, and no license is checked yet.
 - Only =install.sh= keeps the CUDA build off machines without TPM 2.0; the service itself does not check it yet.
-- The packages were tested in Ubuntu 24.04 containers, including under systemd, not yet on an appliance.
+- The packages were tested in Ubuntu 20.04 and 24.04 containers, including under systemd, not yet on an appliance or an old machine.
 - Images are never deleted automatically.
 - The CUDA build needs the NVIDIA driver even to fall back to the CPU.
 - The device is chosen once, at start.

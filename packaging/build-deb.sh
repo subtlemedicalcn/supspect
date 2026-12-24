@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build a subtle-native .deb from a release binary.
 # Usage: packaging/build-deb.sh cpu|cuda BINARY VERSION OUTDIR [CUDA_LIB_DIR]
-#   cpu:  package subtle-native, for machines without a GPU.
+#   cpu:  package subtle-native, for machines without a GPU, on Ubuntu 20.04 and later.
 #   cuda: package subtle-native-cuda, which bundles the CUDA libraries from CUDA_LIB_DIR in
 #         /opt/subtle/native/lib; the binary finds them through its $ORIGIN/../lib runpath.
 set -eu
@@ -28,10 +28,14 @@ ln -s /var/lib/subtle/native "$opt/data"
 case $variant in
 cpu)
     name=subtle-native other=subtle-native-cuda
+    # Ubuntu 20.04's dpkg cannot unpack zstd.
+    compression=xz
     set -- --depends libc6 --depends libgcc-s1
     ;;
 cuda)
     name=subtle-native-cuda other=subtle-native
+    # Ubuntu 24.04 only; zstd packs the CUDA libraries far faster than xz.
+    compression=zst
     for lib in libcublas.so.12 libcublasLt.so.12 libcurand.so.10 libcudart.so.12; do
         # Copy the real file under the soname the binary asks for.
         install -D -m 0644 "$(readlink -f "$cuda_lib/$lib")" "$opt/lib/$lib"
@@ -53,5 +57,5 @@ fpm -s dir -t deb -C "$stage" -p "$out" \
     --maintainer "Subtle Medical" --vendor "Subtle Medical" --license proprietary \
     --description "Subtle Native Core: DICOM image enhancement service ($variant build)" \
     --after-install "$here/postinst" --before-remove "$here/prerm" --after-remove "$here/postrm" \
-    --deb-no-default-config-files --deb-compression zst \
+    --deb-no-default-config-files --deb-compression "$compression" \
     opt usr

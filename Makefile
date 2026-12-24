@@ -11,7 +11,7 @@ CUDA_BIN = target/cuda/release/subtle-native
 VERSION ?= $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 DIST ?= dist
 
-.PHONY: build build-cuda build-cpu test lint fmt site-check e2e-real-data package package-cpu package-cuda package-model bundle clean
+.PHONY: build build-cuda build-cpu build-cpu-focal test lint fmt site-check e2e-real-data package package-cpu package-cuda package-model bundle clean
 
 build:  ## Debug build of every crate, CPU only
 	cargo build --workspace
@@ -22,6 +22,14 @@ build-cuda:  ## Release build of the service with CUDA, in target/cuda, finding 
 
 build-cpu:  ## Release build of the service without CUDA, for machines without an NVIDIA driver
 	cargo build --release -p subtle-native
+
+# The packaged CPU build runs on Ubuntu 20.04 and later, so it is built in an Ubuntu 20.04 container (needs Docker).
+FOCAL_BIN = target/focal/release/subtle-native
+build-cpu-focal:  ## Release CPU build against Ubuntu 20.04's glibc, in target/focal
+	docker build -q -t subtle-native-focal-build -f packaging/focal.Dockerfile packaging >/dev/null
+	docker run --rm -u $$(id -u):$$(id -g) -v $(CURDIR):/src -w /src \
+		-v $$HOME/.cargo/registry:/usr/local/cargo/registry \
+		subtle-native-focal-build cargo build --release --locked -p subtle-native --target-dir target/focal
 
 test:  ## Unit and end-to-end tests (no GPU or model needed)
 	cargo test --workspace
@@ -47,8 +55,8 @@ e2e-real-data:
 # Packages, in $(DIST); fpm builds them.
 package: package-cpu package-cuda  ## Both service packages
 
-package-cpu: build-cpu  ## subtle-native, the CPU build
-	packaging/build-deb.sh cpu $(BIN) $(VERSION) $(DIST)
+package-cpu: build-cpu-focal  ## subtle-native, the CPU build, for Ubuntu 20.04 and later
+	packaging/build-deb.sh cpu $(FOCAL_BIN) $(VERSION) $(DIST)
 
 package-cuda: build-cuda  ## subtle-native-cuda, the CUDA build with its CUDA libraries
 	packaging/build-deb.sh cuda $(CUDA_BIN) $(VERSION) $(DIST) $(CUDA_HOME)/lib64
