@@ -46,7 +46,7 @@ The design is in [[file:docs/architecture/README.org][the architecture]].
   See [[file:docs/architecture/licensing.org::*Expiry][Expiry]].
 - Program files go to ~/opt/subtle/native~, configuration and license to ~/etc/subtle/native~, and data to ~/var/lib/subtle/native~.
   See [[file:docs/architecture/packaging.org::*File layout][File layout]].
-- Bundles are signed by an OpenPGP release key whose Ed25519 primary key stays offline and whose signing subkey, on a hardware token, expires every 2 years.
+- Bundles are signed by an OpenPGP release key whose Ed25519 primary key stays offline and whose signing subkey, on the signing computer, expires every 2 years; its fingerprint is =688A D7CC 81A0 DAC9 2E2A 95F9 5925 5A16 B7D2 3B39=.
   See [[file:docs/architecture/packaging.org::*Release signing][Release signing]].
 
 * Pending decisions

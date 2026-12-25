@@ -43,7 +43,7 @@ New appliances get our Ubuntu image, installed automatically with Secure Boot, w
 Three separate keys protect releases and models, so each can be replaced without the others:
 
 - The release key, OpenPGP, signs each bundle's ~SHA256SUMS~, which ~install.sh~ verifies before anything else.
-  Its Ed25519 primary key only certifies, stays offline in two encrypted backups, and is what machines trust; a signing subkey on a hardware token expires every 2 years and is rotated over two releases.
+  Its Ed25519 primary key only certifies, stays offline in two encrypted backups, and is what machines trust; a signing subkey, kept with its passphrase on the signing computer so releases can be signed unattended, expires every 2 years and is rotated over two releases.
   New appliances get the public key in our Ubuntu image; another machine gets it from its first bundle after the field engineer confirms the fingerprint against the release record, and from then on installs only bundles that key signed.
 - The license key, Ed25519, signs licenses, with its public key built into ~subtle-native~ in two slots, current and next, for rotation.
 - The model data keys, AES-256, one per model version, as [[file:licensing.org][Licensing and model protection]] describes.

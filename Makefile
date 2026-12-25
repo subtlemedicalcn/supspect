@@ -69,7 +69,7 @@ package-model:  ## subtle-native-model-$(PRODUCT), from MODEL
 package-keyring:  ## subtle-archive-keyring, from the release key's public part in KEYRING
 	packaging/build-keyring-deb.sh $(KEYRING) $(or $(KEYRING_VERSION),1) $(DIST)
 
-bundle:  ## The offline bundle from the packages in $(DIST); GPG_KEY=<key id> signs it, as releases must be
+bundle:  ## The offline bundle from the packages in $(DIST); GPG_KEY=<key id> signs it, as releases must be, with the passphrase from GPG_PASSPHRASE_FILE if set
 	packaging/bundle.sh $(VERSION) $(DIST) $(DIST)
 
 clean:

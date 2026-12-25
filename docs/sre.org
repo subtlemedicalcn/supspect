@@ -88,8 +88,13 @@ Install from the offline bundle; the machine needs no internet:
 1. Copy =subtle-native_<version>.tar= to the machine and unpack it.
 2. Run =sudo ./install.sh=.
    - It checks that Subtle's release key signed =SHA256SUMS=, then every file against it, and refuses the bundle if either fails.
-   - On a machine without Subtle's key, it shows the fingerprint of the key that signed the bundle; compare it with Subtle's release key fingerprint in the release record and type =yes=, or pass it as =--fingerprint <fingerprint>=.
+   - On a machine without Subtle's key, it shows the fingerprint of the key that signed the bundle; compare it with Subtle's release key fingerprint and type =yes=, or pass it as =--fingerprint <fingerprint>=.
      It then installs the key, and later bundles are checked without asking.
+     Subtle's release key fingerprint is:
+     #+begin_example
+     688A D7CC 81A0 DAC9 2E2A  95F9 5925 5A16 B7D2 3B39
+     #+end_example
+     Compare it with a second source, such as the printed card or the release record, not only with this guide, because a changed bundle could carry a changed guide.
    - It refuses an unsigned bundle; =--allow-unsigned= installs one, for test builds only, and only on a machine without Subtle's key.
    - It installs the CUDA build only on a machine with a working NVIDIA GPU and TPM 2.0, because GPU use requires TPM 2.0, and the CPU build everywhere else; =--cpu= or =--cuda= chooses explicitly, and =--cuda= refuses without TPM 2.0.
    - It installs the model packages in the bundle, then runs the hardware site check.
@@ -416,7 +421,6 @@ A corrupt or unexpected input fails the same way every time; send the logs and, 
 
 * Known limitations
 
-- Subtle's release key does not exist yet, so the release record has no fingerprint, and bundles so far are unsigned test builds.
 - Models are not encrypted, and no license is checked yet.
 - Only =install.sh= keeps the CUDA build off machines without TPM 2.0; the service itself does not check it yet.
 - The packages were tested in Ubuntu 20.04 and 24.04 containers, including under systemd, not yet on an appliance or an old machine.
