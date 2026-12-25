@@ -77,9 +77,44 @@ The CUDA build loads the NVIDIA driver library when it starts, so it does not st
   The model is not encrypted yet.
 - =subtle-archive-keyring=: Subtle's release public key, from =make package-keyring=, which lets =install.sh= verify bundles.
 - =subtle-native_<version>.tar=: the offline bundle, from =make bundle GPG_KEY=<key>=, with the packages, =install.sh=, =SHA256SUMS= and its signature =SHA256SUMS.asc=.
-  Creating the release key and signing releases are in the [[file:release.org][release guide]].
+  How to sign it is in [[*Sign a bundle][Sign a bundle]].
 
 Never put a model or a bundle that holds one in the repository.
+
+** Sign a bundle
+
+Release bundles are signed on the signing computer, where the release key's signing subkey lives; creating, rotating and revoking the key are in the [[file:release.org][release guide]].
+The signing computer holds:
+
+- =~/work/signingKeys/gnupg=, mode 0700: a keyring with the release public key and the signing subkey, never the primary key.
+- =~/work/signingKeys/passphrase=, mode 0600: the subkey's passphrase, so that signing runs unattended, by a person or an agent, without anyone typing or seeing it.
+- =~/work/signingKeys/subtle-release.asc=: the public key, from which =make package-keyring= builds =subtle-archive-keyring=.
+
+To set it up, import the public key and the exported subkey into the keyring, delete the exported subkey file, and write the passphrase file without echoing it or leaving it in the shell history:
+
+#+begin_src sh
+export GNUPGHOME=~/work/signingKeys/gnupg
+mkdir -m 700 -p "$GNUPGHOME"
+gpg --import ~/work/signingKeys/subtle-release.asc subkey-only.asc && rm subkey-only.asc
+(umask 077; read -rs p; printf '%s' "$p" > ~/work/signingKeys/passphrase)
+#+end_src
+
+To sign, build the packages into =dist/=, then:
+
+#+begin_src sh
+make package-keyring KEYRING=~/work/signingKeys/subtle-release.asc KEYRING_VERSION=2026.12
+GNUPGHOME=~/work/signingKeys/gnupg GPG_PASSPHRASE_FILE=~/work/signingKeys/passphrase \
+    make bundle GPG_KEY=688AD7CC81A0DAC92E2A95F959255A16B7D23B39
+#+end_src
+
+gpg chooses the signing subkey and reads the passphrase from the file; without =GPG_PASSPHRASE_FILE= it asks for the passphrase instead.
+Check the result with =gpgv --keyring ~/work/signingKeys/gnupg/pubring.kbx SHA256SUMS.asc SHA256SUMS= in the unpacked bundle, then install it on a test machine.
+
+Anyone with the signing account can sign releases, so:
+
+- Never put the keyring or the passphrase file in a repository, a shared backup or a message, and never print the passphrase.
+- Keep the account to the people and tools that release.
+- If either file may have been copied, revoke the subkey as the release guide describes.
 
 * Install
 

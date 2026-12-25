@@ -48,23 +48,13 @@ Do this once, on an air-gapped computer booted from a fresh Ubuntu live USB, wit
 6. Export the public key, =gpg --export --armor <primary fingerprint> > subtle-release.asc=, and build the keyring package from it: =make package-keyring KEYRING=subtle-release.asc KEYRING_VERSION=<year.month>=.
 7. Record the primary fingerprint in the release record and in the SRE guide's install section, where field engineers compare it.
 8. Wipe the live system; the primary key now exists only on the two backups.
-9. On the signing computer, import =subtle-release.asc= and =subkey-only.asc= into =~/work/signingKeys/gnupg= (mode 0700) with =gpg --import=, then delete =subkey-only.asc=.
-10. Write the passphrase file without echoing it or leaving it in the shell history:
-    #+begin_src sh
-    (umask 077; read -rs p; printf '%s' "$p" > ~/work/signingKeys/passphrase)
-    #+end_src
-    Never put the keyring or the passphrase file in a repository, a backup of the signing computer, or a message.
+9. Set up the signing computer with =subtle-release.asc= and =subkey-only.asc=, as the SRE guide's [[file:sre.org::*Sign a bundle][Sign a bundle]] describes.
 
 * Sign a release
 
 1. Build the packages: =make package=, =make package-model ...= and the current =subtle-archive-keyring= package, all in =dist/=.
 2. Copy =dist/= and the repository at the release commit to the signing computer.
-3. Sign the bundle; gpg chooses the signing subkey and reads its passphrase from the file:
-   #+begin_src sh
-   GNUPGHOME=~/work/signingKeys/gnupg GPG_PASSPHRASE_FILE=~/work/signingKeys/passphrase \
-       make bundle GPG_KEY=688AD7CC81A0DAC92E2A95F959255A16B7D23B39
-   #+end_src
-   Without =GPG_PASSPHRASE_FILE=, gpg asks for the passphrase instead.
+3. Sign the bundle as the SRE guide's [[file:sre.org::*Sign a bundle][Sign a bundle]] describes.
 4. Check the result on a test machine with the key installed: =sudo ./install.sh= must report =Signed by Subtle's release key <fingerprint>=.
 5. Record the bundle's version, the =SHA256SUMS= checksum and who signed it in the release record.
 
