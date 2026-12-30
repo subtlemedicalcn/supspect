@@ -10,6 +10,11 @@ umask 022
 variant=$1 bin=$2 version=$3 out=$4 cuda_lib=${5:-/usr/local/cuda-12.8/lib64}
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
+# A test build trusts a license root key whose private half is in this repository.
+if grep -q 'TEST BUILD: accepts licenses' "$bin"; then
+    echo "build-deb: $bin is a test-keys build and must not be packaged" >&2
+    exit 1
+fi
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 chmod 0755 "$stage"

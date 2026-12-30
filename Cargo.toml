@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/native-core", "crates/supspect", "crates/subtle-native"]
+members = ["crates/native-core", "crates/supspect", "crates/subtle-native", "crates/subtle-nativecore-license"]
 
 [workspace.package]
 version = "0.0.1"
@@ -10,7 +10,7 @@ edition = "2024"
 aes-gcm = "0.10.3"
 anyhow = "1.0.105"
 base64 = "0.22.1"
-chrono = "0.4.45"
+chrono = { version = "0.4.45", features = ["serde"] }
 clap = { version = "4.6.10", features = ["derive"] }
 dicom-core = "0.10.1"
 dicom-dictionary-std = "0.10.1"
@@ -19,6 +19,7 @@ dicom-object = "0.10.1"
 dicom-pixeldata = "0.10.1"
 dicom-transfer-syntax-registry = "0.10.1"
 dicom-ul = "0.10"
+ed25519-dalek = { version = "2.2", features = ["zeroize"] }
 hkdf = "0.12.4"
 p256 = { version = "0.13.2", features = ["ecdh"] }
 rusqlite = { version = "0.37", features = ["bundled"] }

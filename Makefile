@@ -11,7 +11,7 @@ CUDA_BIN = target/cuda/release/subtle-native
 VERSION ?= $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 DIST ?= dist
 
-.PHONY: build build-cuda build-cpu build-cpu-focal test lint fmt site-check e2e-real-data package package-cpu package-cuda package-model package-keyring bundle clean
+.PHONY: build build-cuda build-cpu build-cpu-focal build-license-tool test e2e-license lint fmt site-check e2e-real-data package package-cpu package-cuda package-model package-keyring bundle clean
 
 build:  ## Debug build of every crate, CPU only
 	cargo build --workspace
@@ -31,8 +31,15 @@ build-cpu-focal:  ## Release CPU build against Ubuntu 20.04's glibc, in target/f
 		-v $$HOME/.cargo/registry:/usr/local/cargo/registry \
 		subtle-native-focal-build cargo build --release --locked -p subtle-native --target-dir target/focal
 
+build-license-tool:  ## Release build of subtle-nativecore-license, for subtle-portal; never packaged for appliances
+	cargo build --release -p subtle-nativecore-license
+
 test:  ## Unit and end-to-end tests (no GPU or model needed)
 	cargo test --workspace
+
+e2e-license:  ## Provision, issue, install and revoke, with builds that trust the test root key, in target/test-keys
+	cargo build -p subtle-native -p subtle-nativecore-license --features subtle-native/test-keys --target-dir target/test-keys
+	test/e2e/license.sh target/test-keys/debug
 
 lint:  ## Formatting check and clippy
 	cargo fmt --all --check

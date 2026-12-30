@@ -1,0 +1,25 @@
+[package]
+name = "subtle-nativecore-license"
+version.workspace = true
+edition.workspace = true
+description = "Subtle's own tool that encrypts models and signs Native Core licenses; subtle-portal runs it, and it is never installed on an appliance."
+
+[dependencies]
+anyhow.workspace = true
+base64.workspace = true
+candle-core = "0.11.1"
+chrono.workspace = true
+clap = { workspace = true, features = ["env"] }
+ed25519-dalek.workspace = true
+native-core = { path = "../native-core" }
+safetensors = "0.8.0"
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+zeroize = { workspace = true, features = ["serde"] }
+
+[features]
+test-keys = ["native-core/test-keys"]
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -101,34 +101,36 @@ Further rules:
 * Licenses
 
 A license is a file, ~/etc/subtle/native/license.json~, issued by ~subtle-portal~ for one appliance key.
-It is not implemented yet; the expiry rules are decided, and the formats are proposed.
+The formats, the checks and the commands below are built; the service itself does not check the license yet.
 
 ** License file
 
 The file wraps the signed bytes, so the signature never depends on how JSON is re-serialized:
 
 #+begin_example
-{ "payload": "<base64 of the JSON payload>", "alg": "ed25519", "key_id": "issuing-2027-1",
-  "certificate": "<the issuing key's certificate from the root key>", "signature": "<base64>" }
+{ "type": "license", "payload": "<base64 of the JSON payload>", "alg": "ed25519", "key_id": "issuing-2027-1",
+  "certificate": { "type": "certificate", ... signed by the root key ... }, "signature": "<base64>" }
 #+end_example
 
 ~alg~ and ~key_id~ name the algorithm and the issuing key, so a new algorithm, such as SM2, or a rotated key needs no new format.
-The payload holds (proposed):
+Certificates, licenses and revocation lists share this wrapper, and each type signs under its own prefix, so one never passes for another.
+The payload holds:
 
 - ~format~, ~license_id~, ~issued_at~, ~not_before~ and ~expires_at~.
 - ~site~: the hospital's name, shown in logs and the site check; never personal data.
 - ~appliance~: the key store type, ~tpm~, ~file~ or ~pkcs11~, and the appliance key's public half.
-- ~products~: each product with its allowed model versions, profiles and devices, such as ~{ "name": "supspect", "models": ["1.x"], "profiles": ["*"], "devices": ["cpu"] }~.
+- ~products~: each product with its allowed devices, ~cpu~ or ~cuda~, and its allowed model versions.
   A ~file~ license holds only SupSPECT on the CPU, as [[*Machines without TPM 2.0][Machines without TPM 2.0]] requires.
-- ~wrapped_keys~: the data key of each allowed model version, wrapped to the appliance key with HPKE (RFC 9180) on P-256.
+- For each model version, its data key, wrapped to the appliance key with HPKE (RFC 9180) on P-256 and tied to the license ID, product and version, so it cannot be moved to another license.
   TPMs support P-256 but not Curve25519, so every key store shares one wrapping scheme.
 
 ** Provisioning request
 
-~subtle-native provision~ writes ~request.json~ (proposed):
+~subtle-native provision~ writes ~request.json~:
 
+- The appliance ID, ~snk1_~ and the SHA-256 of the appliance key's public half in hexadecimal, which names the appliance in ~subtle-portal~.
 - The appliance key's public half, the key store type, the board serial, CPU, operating system and ~subtle-native~ version, and the site name the engineer enters.
-- With a TPM, the TPM's endorsement certificate, which ~subtle-portal~ checks against the TPM maker's CA to prove the key is in real hardware.
+- With a TPM, once that key store is built, the TPM's endorsement certificate, which ~subtle-portal~ checks against the TPM maker's CA to prove the key is in real hardware.
 
 The request is not signed: the appliance key only unwraps, and a license issued for someone else's public key is useless to anyone but that appliance.
 The request holds no secret, so it travels by USB or email.
@@ -149,8 +151,10 @@ Full TPM attestation, with ~MakeCredential~ and ~ActivateCredential~, can harden
 ** Lifecycle
 
 - Issue: a customer or field engineer applies in ~subtle-portal~ with ~request.json~; after approval, the portal checks the request, signs ~license.json~, records it and delivers it.
-  The portal is the only signer of licenses: no other tool or computer issues one.
-- Install: ~subtle-native license install license.json~ checks the signature, the binding to this machine's key and that the data keys unwrap, then installs the file and restarts the service (proposed).
+  It signs by running ~subtle-nativecore-license~, a program in this repository that shares the license code with the core, so the two cannot drift apart.
+  The portal is the only signer of licenses: that program runs nowhere else to issue one, and appliances never get it.
+  Only creating a root key or an issuing key runs on the offline computer.
+- Install: ~subtle-native license install license.json~ checks the signature, the binding to this machine's key and that the data keys unwrap, then installs the file and restarts the service.
 - Renew, or add a product or model version: we issue a new license for the same appliance key; no new provisioning or site visit is needed.
 - Revoke, or rotate keys: as [[*Key rotation and revocation][Key rotation and revocation]] requires.
 - Replace a motherboard, a TPM or the system disk: provision again, issue a new license and revoke the old one.

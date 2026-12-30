@@ -6,7 +6,9 @@
 //! with retries. Series that no product accepts are never enhanced.
 
 pub mod config;
+mod hpke;
 pub mod keystore;
+pub mod license;
 pub mod model_file;
 pub mod output;
 pub mod product;

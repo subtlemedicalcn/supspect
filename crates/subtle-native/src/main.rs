@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+mod licensing;
 mod sitecheck;
 
 use anyhow::{Context, Result, bail};
@@ -26,6 +27,11 @@ struct Args {
 
 #[derive(Subcommand)]
 enum Cmd {
+    /// Create this appliance's key and write the request for a license; run it with sudo.
+    Provision(licensing::Provision),
+    /// Install or show the license; run it with sudo.
+    #[command(subcommand)]
+    License(licensing::LicenseCmd),
     /// Check this machine against the appliance's minimum requirements, then run a canary job through the
     /// configured service; exits with 1 when any check fails.
     SiteCheck {
@@ -48,9 +54,16 @@ fn main() -> Result<()> {
         )
         .init();
     let args = Args::parse();
-    if let Some(Cmd::SiteCheck { hardware_only, skip_inference, no_gpu }) = args.command {
-        let ok = site_check(&args.config, hardware_only, skip_inference, no_gpu);
-        std::process::exit(if ok { 0 } else { 1 });
+    #[cfg(feature = "test-keys")]
+    eprintln!("{}", native_core::license::TEST_KEYS_WARNING);
+    match args.command {
+        Some(Cmd::SiteCheck { hardware_only, skip_inference, no_gpu }) => {
+            let ok = site_check(&args.config, hardware_only, skip_inference, no_gpu);
+            std::process::exit(if ok { 0 } else { 1 });
+        }
+        Some(Cmd::Provision(p)) => return licensing::provision(&p),
+        Some(Cmd::License(c)) => return licensing::run(&c),
+        None => {}
     }
     let config = Config::load(&args.config)?;
     let product_configs = parse_products(&config)?;
