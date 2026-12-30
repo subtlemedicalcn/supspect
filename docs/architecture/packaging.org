@@ -48,6 +48,8 @@ Three separate keys protect releases and models, so each can be replaced without
 - The license keys, Ed25519: an offline root key, built into ~subtle-native~ in two slots, current and next, certifies issuing keys, which sign licenses, as [[file:licensing.org::*Key rotation and revocation][Key rotation and revocation]] describes.
 - The model data keys, AES-256, one per model version, as [[file:licensing.org][Licensing and model protection]] describes.
 
-All private keys stay in the offline key store, and each signature is recorded in the release record for traceability.
+The release primary key and the license root key stay offline.
+The signing computer holds the release signing subkey, and ~subtle-portal~, the only signer of licenses, holds an issuing key and the model data keys.
+Each release signature is recorded in the release record, and each license in the portal, for traceability.
 The procedures are in the [[file:../release.org][release guide]].
 Some hospitals may ask for the Chinese SM2, SM3 and SM4 algorithms under 等保 assessments, so the license and signature formats name their algorithm (open: regulatory affairs confirms whether it is needed).

@@ -40,14 +40,14 @@ The design is in [[file:docs/architecture/README.org][the architecture]].
   See [[file:docs/architecture/README.org::*Every product runs on the CPU or the GPU][Every product runs on the CPU or the GPU]].
 - Outputs keep the input's UID root and Image Type by default; Subtle Medical's root =1.2.826.0.1.3680043.10.221= is our own root, which the SRE chooses with ~uid_root = "subtle"~.
   See [[file:docs/architecture/README.org::*Outputs keep the input's UID root and Image Type by default][Outputs keep the input's UID root and Image Type by default]].
-- Model keys and licenses are bound to the TPM, with master keys kept in our offline key store.
-  Old machines without TPM 2.0 use a software key store bound to the machine, and run only SupSPECT on the CPU; any GPU use requires TPM 2.0.
-  See [[file:docs/architecture/licensing.org::*Machines without TPM 2.0][Machines without TPM 2.0]].
+- Model keys and licenses are bound to the appliance's identity, at one of three levels: A, the TPM, for every new appliance; B, a software key store bound to the machine, for old machines without TPM 2.0; and C, a USB token, only when a site needs it.
+  Level B runs only SupSPECT on the CPU, and any GPU use requires TPM 2.0.
+  See [[file:docs/architecture/licensing.org::*Identity levels][Identity levels]].
 - A license runs to the end of the appliance's maintenance term, plus a grace period; at expiry the service keeps receiving but stops enhancing new series.
-- Licenses are signed with Ed25519 in two levels: an offline root key, built into the program in two slots, certifies issuing keys that sign licenses and revocation lists; ~subtle-portal~ keeps the license records.
+  See [[file:docs/architecture/licensing.org::*Expiry][Expiry]].
+- Licenses are signed with Ed25519 in two levels: an offline root key, built into the program in two slots, certifies issuing keys that sign licenses and revocation lists; ~subtle-portal~ is the only signer of licenses and keeps their records.
   The ~file~ key store binds to ~/etc/machine-id~ and the system disk serial, not the motherboard UUID.
   See [[file:docs/architecture/licensing.org::*Key rotation and revocation][Key rotation and revocation]].
-  See [[file:docs/architecture/licensing.org::*Expiry][Expiry]].
 - Program files go to ~/opt/subtle/native~, configuration and license to ~/etc/subtle/native~, and data to ~/var/lib/subtle/native~.
   See [[file:docs/architecture/packaging.org::*File layout][File layout]].
 - Bundles are signed by an OpenPGP release key whose Ed25519 primary key stays offline and whose signing subkey, on the signing computer, expires every 2 years; its fingerprint is =688A D7CC 81A0 DAC9 2E2A 95F9 5925 5A16 B7D2 3B39=.
@@ -66,6 +66,7 @@ The design is in [[file:docs/architecture/README.org][the architecture]].
 - Whether SupCT and SupMR fall back to the CPU, once their CPU time is measured.
 - Whether SupPET runs on the CPU too, once its model is available and its CPU time is measured.
 - The expiry of licenses for machines without TPM 2.0; 1 year is proposed.
+- Whether Level C, if built, allows more than SupSPECT on the CPU.
 - The grace period after a maintenance term ends; 90 days is proposed.
 - Whether hospitals need the Chinese SM2, SM3 and SM4 algorithms for licenses and release signatures; regulatory affairs confirms.
 - Whether SupECT Engine appliances use the Level 1 chassis without a card, or a cheaper chassis without a GPU slot.

@@ -2,6 +2,7 @@
 #+options: toc:2 num:nil
 
 The appliance protects its model keys and its license with the TPM 2.0 chip that the [[file:../hardware.org::*Minimum requirements][hardware specification]] requires.
+Old machines without one use a weaker identity, as [[*Identity levels][Identity levels]] describes.
 
 * What a TPM is
 
@@ -22,26 +23,58 @@ Its main abilities:
 - License binding: a license is signed by us and names a key held in the appliance's TPM; the core proves at start that it holds that key.
   A copied disk therefore runs neither the model nor the license on another machine.
 - Recovery: the TPM is never the only copy of a secret.
-  The master keys stay in our offline key store, so after a TPM clear, a motherboard repair or a replacement appliance, we re-provision the new TPM and revoke the old license, as [[file:../hardware.org::*Spares and preventive replacement][Spares and preventive replacement]] describes.
+  The model data keys stay with us, so after a TPM clear, a motherboard repair or a replacement appliance, we re-provision the new TPM and revoke the old license, as [[file:../hardware.org::*Spares and preventive replacement][Spares and preventive replacement]] describes.
 - Development and CI use a software TPM simulator, such as ~swtpm~, so tests need no hardware.
 
 How a model reaches the GPU or CPU memory:
 
 1. At release, each model version is converted to safetensors, so it loads from memory, and encrypted with its own random AES-256-GCM data key.
-   The data key and our Ed25519 license-signing key stay in the offline key store.
+   The data key stays with us, and ~subtle-portal~ needs it to issue licenses.
 2. ~subtle-native provision~ creates the appliance key and writes a request file with its public half and, with a TPM, the TPM's endorsement certificate.
-3. The offline key store checks the request and issues a signed license: the products and models allowed, an expiry, the key store type, and the data keys wrapped to the appliance key.
-4. At start, the core checks the license signature against our public key built into the program, unwraps the data keys through the key store, decrypts the models in memory, where the GCM tag also catches a damaged or altered file, and wipes the buffers after loading.
+3. ~subtle-portal~, the only signer of licenses, checks the request and issues a signed license: the products and models allowed, an expiry, the key store type, and the data keys wrapped to the appliance key.
+4. At start, the core checks the license against our root public key built into the program, unwraps the data keys through the key store, decrypts the models in memory, where the GCM tag also catches a damaged or altered file, and wipes the buffers after loading.
 
-The key store is an interface with two implementations, chosen at provisioning:
+* Identity levels
 
-- ~tpm~: the appliance key is created in the TPM, cannot be exported, and works only in the Secure Boot state (PCR 7), as above; the Rust crate ~tss-esapi~ implements it.
-- ~file~: for machines without TPM 2.0, as [[*Machines without TPM 2.0][Machines without TPM 2.0]] describes.
+An appliance's identity is its appliance key, and the identity level says what protects that key.
+Each level is one implementation of the key store interface, chosen at provisioning; the license format, the wrapping of model keys, expiry and revocation are the same at every level.
+These levels are separate from the hardware's [[file:../hardware.org::*Appliance levels][Appliance levels]] 1 and 2.
+They are built in the order B, A, then C only when a site needs it.
+
+** Level A: hardware-backed, ~tpm~
+
+- For every new appliance, and required for any GPU use.
+- The appliance key is created in a discrete or firmware TPM 2.0, cannot be exported, and works only in the Secure Boot state (PCR 7); the Rust crate ~tss-esapi~ implements it.
+- The offline license is bound to that hardware, so a copied disk runs nothing on another machine.
+
+** Level B: software-backed, ~file~
+
+- For old machines without TPM 2.0, and only for SupSPECT on the CPU, as [[*Machines without TPM 2.0][Machines without TPM 2.0]] describes.
+- The appliance key pair is generated on the machine and encrypted with a key derived from ~/etc/machine-id~ and the system disk's serial number.
+- It resists cloning less than Level A, which the 1-year expiry limits.
+
+** Level C: external token, ~pkcs11~
+
+- For an offline hospital whose machine has no TPM 2.0 and needs stronger protection than Level B; it is not built until a specific site needs it.
+- The appliance key lives on a standard USB token that supports P-256 key agreement through PKCS#11, such as a YubiKey 5 or a Nitrokey, about 300 to 500 RMB (estimated).
+- Proprietary license dongles stay rejected, as [[*Alternatives considered][Alternatives considered]] explains.
+- Its costs beyond the token: enhancement stops while the token is pulled out or lost, each site needs a spare, and provisioning has one more step.
+- It allows the same as Level B, SupSPECT on the CPU, unless we decide otherwise when it is built (proposed).
+
+** Optional online use
+
+The appliance works fully offline at every level, because many hospital networks allow no outbound connection.
+Where a site allows one, two additions are possible later, and neither may become a requirement:
+
+- Check-in: the appliance fetches the newest revocation list and a renewed license; expiry stays the main control where it cannot.
+- Mutual TLS: at Level A, a key held in the TPM authenticates the appliance to ~subtle-portal~.
+
+The [[file:../regulatory.org::*Cybersecurity file][Cybersecurity file]] must cover the outbound connection before either is enabled.
 
 * Machines without TPM 2.0
 
 Some old machines in the field have no TPM 2.0, and they still need to run SupSPECT.
-They use the ~file~ key store, with the rest of the scheme unchanged:
+They use the ~file~ key store, Level B, with the rest of the scheme unchanged:
 
 - The appliance key is created in software, and its private half is stored in ~/var/lib/subtle/native/keys~, encrypted with a key derived from ~/etc/machine-id~ and the system disk's serial number.
 - Copying the disk image to another disk therefore fails, and so does a fresh operating system install; replacing the system disk needs a new license.
@@ -53,7 +86,7 @@ They use the ~file~ key store, with the rest of the scheme unchanged:
 Without TPM 2.0, only SupSPECT on the CPU runs, and any GPU use requires TPM 2.0; SupPET, SupCT and SupMR are excluded too.
 Three places enforce it, so that neither a configuration edit nor a copied license gets around it:
 
-- The license: the offline key store issues a ~file~ license only for SupSPECT on the CPU, and the license records ~key_store: "file"~.
+- The license: ~subtle-portal~ issues a ~file~ license only for SupSPECT on the CPU, and the license records ~key_store: "file"~.
 - The core: with a ~file~ key store, it refuses to start when any other product is configured, when any product is set to ~auto~ or ~cuda~, or when the CUDA build is installed.
 - The installer: ~install.sh~ installs the CUDA build only with TPM 2.0, and ~provision --key-store file~ refuses while it is installed.
 
@@ -63,11 +96,11 @@ Further rules:
 - ~file~ licenses expire after 1 year and are renewed by our engineers, which limits the use of a leaked key; the old machines are few, so the renewal work is small (proposed).
 - The site check reports a missing TPM and Secure Boot as warnings, not failures, when the license is a ~file~ license.
 - Many machines from about 2016 on have a firmware TPM 2.0, Intel PTT or AMD fTPM, that is only switched off; enable it before choosing ~file~.
-- A USB license dongle remains the option for an old machine that needs stronger protection, although the alternatives below reject it for appliances.
+- An old machine that needs stronger protection can use a USB token, as [[*Level C: external token, ~pkcs11~][Level C]] describes.
 
 * Licenses
 
-A license is a file, ~/etc/subtle/native/license.json~, issued by our offline key store for one appliance key.
+A license is a file, ~/etc/subtle/native/license.json~, issued by ~subtle-portal~ for one appliance key.
 It is not implemented yet; the expiry rules are decided, and the formats are proposed.
 
 ** License file
@@ -84,18 +117,18 @@ The payload holds (proposed):
 
 - ~format~, ~license_id~, ~issued_at~, ~not_before~ and ~expires_at~.
 - ~site~: the hospital's name, shown in logs and the site check; never personal data.
-- ~appliance~: the key store type, ~tpm~ or ~file~, and the appliance key's public half.
+- ~appliance~: the key store type, ~tpm~, ~file~ or ~pkcs11~, and the appliance key's public half.
 - ~products~: each product with its allowed model versions, profiles and devices, such as ~{ "name": "supspect", "models": ["1.x"], "profiles": ["*"], "devices": ["cpu"] }~.
   A ~file~ license holds only SupSPECT on the CPU, as [[*Machines without TPM 2.0][Machines without TPM 2.0]] requires.
 - ~wrapped_keys~: the data key of each allowed model version, wrapped to the appliance key with HPKE (RFC 9180) on P-256.
-  TPMs support P-256 but not Curve25519, so both key stores share one wrapping scheme.
+  TPMs support P-256 but not Curve25519, so every key store shares one wrapping scheme.
 
 ** Provisioning request
 
 ~subtle-native provision~ writes ~request.json~ (proposed):
 
 - The appliance key's public half, the key store type, the board serial, CPU, operating system and ~subtle-native~ version, and the site name the engineer enters.
-- With a TPM, the TPM's endorsement certificate, which our tool checks against the TPM maker's CA to prove the key is in real hardware.
+- With a TPM, the TPM's endorsement certificate, which ~subtle-portal~ checks against the TPM maker's CA to prove the key is in real hardware.
 
 The request is not signed: the appliance key only unwraps, and a license issued for someone else's public key is useless to anyone but that appliance.
 The request holds no secret, so it travels by USB or email.
@@ -115,7 +148,8 @@ Full TPM attestation, with ~MakeCredential~ and ~ActivateCredential~, can harden
 
 ** Lifecycle
 
-- Issue: a customer or field engineer applies in ~subtle-portal~ with ~request.json~; after approval, our license tool checks the request and writes ~license.json~, which the portal records and delivers.
+- Issue: a customer or field engineer applies in ~subtle-portal~ with ~request.json~; after approval, the portal checks the request, signs ~license.json~, records it and delivers it.
+  The portal is the only signer of licenses: no other tool or computer issues one.
 - Install: ~subtle-native license install license.json~ checks the signature, the binding to this machine's key and that the data keys unwrap, then installs the file and restarts the service (proposed).
 - Renew, or add a product or model version: we issue a new license for the same appliance key; no new provisioning or site visit is needed.
 - Revoke, or rotate keys: as [[*Key rotation and revocation][Key rotation and revocation]] requires.
@@ -128,7 +162,9 @@ Every license key signs with Ed25519, in two levels like the release key, so tha
 
 - The root key only certifies issuing keys.
   It stays offline, with encrypted backups, and its public half is built into ~subtle-native~ in two slots, current and next.
-- An issuing key signs licenses and revocation lists, and holds a certificate from the root key: its key ID, public key and validity, at most 2 years.
+- An issuing key signs licenses and revocation lists; only ~subtle-portal~ holds one, together with the model data keys that it wraps into licenses.
+  The root key never goes to the portal.
+  Each issuing key holds a certificate from the root key: its key ID, public key and validity, at most 2 years.
   Each license carries its issuing key's certificate.
 
 Requirements for rotation:
@@ -171,7 +207,7 @@ Limit: with the ~file~ key store, root on the machine can delete the stored late
 - USB license dongle, such as Thales Sentinel or 深思 Senseshield, common in China:
   - Pros: mature licensing tools, and a license that moves between machines.
   - Cons: about 100 to 500 RMB per unit, can be lost or pulled out, takes a USB port, ties us to one vendor's SDK and its lifetime over a 20-year service life, and the SDK becomes more SOUP.
-  - Verdict: rejected; moving a license is not needed, because a replacement appliance is re-provisioned anyway.
+  - Verdict: rejected; moving a license is not needed, because a replacement appliance is re-provisioned anyway, and Level C uses a standard token instead.
 - Online license server or cloud activation:
   - Pros: instant revocation and usage metering.
   - Cons: needs an internet connection, which many hospital networks do not allow, and conflicts with offline operation in [[file:../regulatory.org::*Cybersecurity file][Cybersecurity file]].
@@ -183,7 +219,7 @@ Limit: with the ~file~ key store, root on the machine can delete the stored late
 - Hardware security module or smart-card token (PKCS#11):
   - Pros: strong key storage.
   - Cons: an extra device and cost per appliance, with no gain over the TPM for one appliance's keys.
-  - Verdict: rejected for appliances; suitable for our own offline key store.
+  - Verdict: rejected for appliances with a TPM, kept as Level C for those without, and suitable for our own root key.
 - Confidential computing, such as Intel TDX, AMD SEV-SNP or NVIDIA confidential computing:
   - Pros: protects the model even from root on the appliance.
   - Cons: needs server CPUs and data-center GPUs such as H100 or later, not the workstation GPUs in [[file:../hardware.org::*Compute][Compute]]; Intel SGX is no longer offered on client CPUs.
