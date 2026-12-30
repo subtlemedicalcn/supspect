@@ -26,7 +26,7 @@ The release key is an OpenPGP key in two parts:
   Its fingerprint is what machines and the release record name, so it must last for the whole service life of the appliances.
   It stays offline: on an air-gapped machine and in encrypted backups, never on a networked computer.
 - A signing subkey, Ed25519, signs releases.
-  It lives on the signing computer in its own keyring, =~/work/signingKeys/gnupg=, protected by a passphrase, and expires after 2 years.
+  It lives on the signing computer in its own keyring, =~/work/subtleSigningKeys/release/gnupg=, protected by a passphrase, and expires after 2 years.
   The passphrase is in a file readable only by the signing account, so that releases can be signed unattended, by a person or an agent, without anyone typing or seeing it.
   Anyone with that account can therefore sign releases; the 2-year expiry, revocation and the release record limit the damage, and a hardware token, such as a YubiKey, can replace the file later without changing the fingerprint.
 

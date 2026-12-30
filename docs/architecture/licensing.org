@@ -43,8 +43,10 @@ The key store is an interface with two implementations, chosen at provisioning:
 Some old machines in the field have no TPM 2.0, and they still need to run SupSPECT.
 They use the ~file~ key store, with the rest of the scheme unchanged:
 
-- The appliance key is created in software, and its private half is stored in ~/var/lib/subtle/native/keys~, encrypted with a key derived from the motherboard UUID, the system disk serial and ~/etc/machine-id~.
-- Copying the disk or the files to another machine therefore fails, and replacing the motherboard or the system disk needs a new license.
+- The appliance key is created in software, and its private half is stored in ~/var/lib/subtle/native/keys~, encrypted with a key derived from ~/etc/machine-id~ and the system disk's serial number.
+- Copying the disk image to another disk therefore fails, and so does a fresh operating system install; replacing the system disk needs a new license.
+- Moving the original disk to another machine still works, which moves the license rather than copying it; that is accepted.
+- The motherboard UUID is not used: only root can read it, while the service runs as ~subtle~, and many cheap boards report a placeholder UUID.
 - Root on the machine, with the program reverse-engineered, can rebuild the key; this is the residual risk, recorded in the cybersecurity file.
 - It is still far stronger than the current Subtle apps, whose model key is a hash of the app name, ID and version, readable from the program by anyone.
 
@@ -73,10 +75,11 @@ It is not implemented yet; the expiry rules are decided, and the formats are pro
 The file wraps the signed bytes, so the signature never depends on how JSON is re-serialized:
 
 #+begin_example
-{ "payload": "<base64 of the JSON payload>", "alg": "ed25519", "key_id": "lic-2027-1", "signature": "<base64>" }
+{ "payload": "<base64 of the JSON payload>", "alg": "ed25519", "key_id": "issuing-2027-1",
+  "certificate": "<the issuing key's certificate from the root key>", "signature": "<base64>" }
 #+end_example
 
-~alg~ and ~key_id~ name the algorithm and the license-signing key, so a new algorithm, such as SM2, or a rotated key needs no new format.
+~alg~ and ~key_id~ name the algorithm and the issuing key, so a new algorithm, such as SM2, or a rotated key needs no new format.
 The payload holds (proposed):
 
 - ~format~, ~license_id~, ~issued_at~, ~not_before~ and ~expires_at~.
@@ -93,8 +96,8 @@ The payload holds (proposed):
 
 - The appliance key's public half, the key store type, the board serial, CPU, operating system and ~subtle-native~ version, and the site name the engineer enters.
 - With a TPM, the TPM's endorsement certificate, which our tool checks against the TPM maker's CA to prove the key is in real hardware.
-- A signature by the appliance key itself, as proof that the machine holds it.
 
+The request is not signed: the appliance key only unwraps, and a license issued for someone else's public key is useless to anyone but that appliance.
 The request holds no secret, so it travels by USB or email.
 Full TPM attestation, with ~MakeCredential~ and ~ActivateCredential~, can harden this later.
 
@@ -112,17 +115,45 @@ Full TPM attestation, with ~MakeCredential~ and ~ActivateCredential~, can harden
 
 ** Lifecycle
 
-- Issue: our offline license tool checks ~request.json~, writes ~license.json~, and records the license in its database, which is the traceability record for regulatory review and support.
+- Issue: a customer or field engineer applies in ~subtle-portal~ with ~request.json~; after approval, our license tool checks the request and writes ~license.json~, which the portal records and delivers.
 - Install: ~subtle-native license install license.json~ checks the signature, the binding to this machine's key and that the data keys unwrap, then installs the file and restarts the service (proposed).
 - Renew, or add a product or model version: we issue a new license for the same appliance key; no new provisioning or site visit is needed.
-- Revoke without a network:
-  - Expiry is the main control, which is why ~file~ licenses are short.
-  - The service refuses a license issued before the newest one it has seen, so an older license with more products cannot come back.
-  - Each release bundle can carry a signed list of revoked license IDs, which takes effect when the site upgrades.
-- Replace a motherboard or TPM: provision again, issue a new license and revoke the old one.
+- Revoke, or rotate keys: as [[*Key rotation and revocation][Key rotation and revocation]] requires.
+- Replace a motherboard, a TPM or the system disk: provision again, issue a new license and revoke the old one.
 - End of service: delete the license and keys and clear the TPM, as [[file:../hardware.org::*End of service][End of service]] describes.
-- Rotate keys: the license-signing key has two public-key slots in the program, current and next, and we sign with the next key only once every machine in the field runs a version that holds it.
-  Each model version has its own data key, so a new model version never re-keys the old ones.
+
+** Key rotation and revocation
+
+Every license key signs with Ed25519, in two levels like the release key, so that the key used every day can be replaced without a software release:
+
+- The root key only certifies issuing keys.
+  It stays offline, with encrypted backups, and its public half is built into ~subtle-native~ in two slots, current and next.
+- An issuing key signs licenses and revocation lists, and holds a certificate from the root key: its key ID, public key and validity, at most 2 years.
+  Each license carries its issuing key's certificate.
+
+Requirements for rotation:
+
+- R-LIC-1: the service accepts a license only when a built-in root key certified its issuing key, the issuing key signed it, and its ~issued_at~ falls within the certificate's validity.
+- R-LIC-2: a license stays valid until its own expiry after its issuing key's certificate ends, so retiring an issuing key ends no license.
+- R-LIC-3: replacing an issuing key needs no software release and no field action.
+- R-LIC-4: the next root key exists before it is needed, is kept offline apart from the current one, and its public half ships in the next slot of every release, so that a compromised root key can be replaced without waiting for the field to upgrade.
+- R-LIC-5: a release removes a root key from the program only after every license certified under it has been reissued.
+- R-LIC-6: each model version has its own data key, which never changes; a leaked data key is answered by a new model version with a new key, and licenses for that version only.
+- R-LIC-7: an appliance key changes only by provisioning again.
+
+Requirements for revocation, all without a network:
+
+- R-LIC-10: every license expires: a ~file~ license within 1 year, a ~tpm~ license at the end of the maintenance term plus the grace period.
+- R-LIC-11: the service records the latest ~issued_at~ it has accepted and refuses an older license, so an earlier license with more products cannot be reinstalled.
+- R-LIC-12: a revocation list, signed by an issuing key and numbered, names revoked license IDs and revoked issuing key IDs.
+- R-LIC-13: every ~subtle-native~ package carries the newest revocation list, so it reaches each site with its next signed bundle; ~subtle-native license install~ also installs a newer list by hand.
+- R-LIC-14: the service refuses a revocation list numbered lower than the one it holds.
+- R-LIC-15: a revoked issuing key invalidates every license it signed, whatever its ~issued_at~, because a stolen key can sign with any date; those licenses are reissued under a new issuing key, by file, without a site visit.
+- R-LIC-16: a compromised root key is removed from the program in a release that moves to the next slot, and every license is reissued under the new root.
+- R-LIC-17: the service logs and the site check reports a license refused for revocation, naming the list number, so a site can tell revocation from damage.
+- R-LIC-18: every license issued, reissued, replaced or revoked, with its provisioning request, is recorded in ~subtle-portal~, which is the license record for regulatory review and support.
+
+Limit: with the ~file~ key store, root on the machine can delete the stored latest ~issued_at~ and list number; the ~tpm~ key store protects them, together with the clock check.
 
 * Limits
 

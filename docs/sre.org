@@ -86,29 +86,29 @@ Never put a model or a bundle that holds one in the repository.
 Release bundles are signed on the signing computer, where the release key's signing subkey lives; creating, rotating and revoking the key are in the [[file:release.org][release guide]].
 The signing computer holds:
 
-- =~/work/signingKeys/gnupg=, mode 0700: a keyring with the release public key and the signing subkey, never the primary key.
-- =~/work/signingKeys/passphrase=, mode 0600: the subkey's passphrase, so that signing runs unattended, by a person or an agent, without anyone typing or seeing it.
-- =~/work/signingKeys/subtle-release.asc=: the public key, from which =make package-keyring= builds =subtle-archive-keyring=.
+- =~/work/subtleSigningKeys/release/gnupg=, mode 0700: a keyring with the release public key and the signing subkey, never the primary key.
+- =~/work/subtleSigningKeys/release/passphrase=, mode 0600: the subkey's passphrase, so that signing runs unattended, by a person or an agent, without anyone typing or seeing it.
+- =~/work/subtleSigningKeys/release/subtle-release.asc=: the public key, from which =make package-keyring= builds =subtle-archive-keyring=.
 
 To set it up, import the public key and the exported subkey into the keyring, delete the exported subkey file, and write the passphrase file without echoing it or leaving it in the shell history:
 
 #+begin_src sh
-export GNUPGHOME=~/work/signingKeys/gnupg
+export GNUPGHOME=~/work/subtleSigningKeys/release/gnupg
 mkdir -m 700 -p "$GNUPGHOME"
-gpg --import ~/work/signingKeys/subtle-release.asc subkey-only.asc && rm subkey-only.asc
-(umask 077; read -rs p; printf '%s' "$p" > ~/work/signingKeys/passphrase)
+gpg --import ~/work/subtleSigningKeys/release/subtle-release.asc subkey-only.asc && rm subkey-only.asc
+(umask 077; read -rs p; printf '%s' "$p" > ~/work/subtleSigningKeys/release/passphrase)
 #+end_src
 
 To sign, build the packages into =dist/=, then:
 
 #+begin_src sh
-make package-keyring KEYRING=~/work/signingKeys/subtle-release.asc KEYRING_VERSION=2026.12
-GNUPGHOME=~/work/signingKeys/gnupg GPG_PASSPHRASE_FILE=~/work/signingKeys/passphrase \
+make package-keyring KEYRING=~/work/subtleSigningKeys/release/subtle-release.asc KEYRING_VERSION=2026.12
+GNUPGHOME=~/work/subtleSigningKeys/release/gnupg GPG_PASSPHRASE_FILE=~/work/subtleSigningKeys/release/passphrase \
     make bundle GPG_KEY=688AD7CC81A0DAC92E2A95F959255A16B7D23B39
 #+end_src
 
 gpg chooses the signing subkey and reads the passphrase from the file; without =GPG_PASSPHRASE_FILE= it asks for the passphrase instead.
-Check the result with =gpgv --keyring ~/work/signingKeys/gnupg/pubring.kbx SHA256SUMS.asc SHA256SUMS= in the unpacked bundle, then install it on a test machine.
+Check the result with =gpgv --keyring ~/work/subtleSigningKeys/release/gnupg/pubring.kbx SHA256SUMS.asc SHA256SUMS= in the unpacked bundle, then install it on a test machine.
 
 Anyone with the signing account can sign releases, so:
 

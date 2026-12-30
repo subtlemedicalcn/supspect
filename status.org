@@ -44,6 +44,9 @@ The design is in [[file:docs/architecture/README.org][the architecture]].
   Old machines without TPM 2.0 use a software key store bound to the machine, and run only SupSPECT on the CPU; any GPU use requires TPM 2.0.
   See [[file:docs/architecture/licensing.org::*Machines without TPM 2.0][Machines without TPM 2.0]].
 - A license runs to the end of the appliance's maintenance term, plus a grace period; at expiry the service keeps receiving but stops enhancing new series.
+- Licenses are signed with Ed25519 in two levels: an offline root key, built into the program in two slots, certifies issuing keys that sign licenses and revocation lists; ~subtle-portal~ keeps the license records.
+  The ~file~ key store binds to ~/etc/machine-id~ and the system disk serial, not the motherboard UUID.
+  See [[file:docs/architecture/licensing.org::*Key rotation and revocation][Key rotation and revocation]].
   See [[file:docs/architecture/licensing.org::*Expiry][Expiry]].
 - Program files go to ~/opt/subtle/native~, configuration and license to ~/etc/subtle/native~, and data to ~/var/lib/subtle/native~.
   See [[file:docs/architecture/packaging.org::*File layout][File layout]].
