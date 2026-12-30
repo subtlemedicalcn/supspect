@@ -6,6 +6,8 @@
 //! with retries. Series that no product accepts are never enhanced.
 
 pub mod config;
+pub mod keystore;
+pub mod model_file;
 pub mod output;
 pub mod product;
 pub mod scp;

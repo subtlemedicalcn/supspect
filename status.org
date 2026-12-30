@@ -17,6 +17,8 @@ The design is in [[file:docs/architecture/README.org][the architecture]].
   They passed an offline install and a real series under systemd in Ubuntu 20.04 and 24.04 containers; see [[file:docs/architecture/packaging.org][Installation package]].
 - Bundles are signed with Subtle's release key, created on 2026-12-25, and ~install.sh~ verifies them.
   The first signed bundle, ~subtle-native_0.0.1.tar~ with the CPU build and no model, passed a first install, an upgrade, and the refusal of a wrong fingerprint, a changed package and an unsigned bundle in an offline Ubuntu 20.04 container.
+- Slice 1 of model encryption is built in ~native-core~: the encrypted model format, ~.snm~, and the ~file~ key store, bound to the machine ID and the system disk's serial number.
+  The service does not use them yet, so models are still installed unencrypted.
 - The site check, ~subtle-native site-check~, tests an appliance against the minimum requirements, including TPM 2.0 and Secure Boot, then checks the configured service with a SupSPECT canary on synthetic data.
 - The design documents are in ~docs/~, one per audience: the [[file:docs/architecture/README.org][architecture]] with its pages, [[file:docs/hardware.org][hardware]], [[file:docs/regulatory.org][regulatory work]] and the [[file:docs/product.org][business model]].
 - The inference runtime is drafted: portability across GPUs, drivers, CUDA and TensorRT versions, warm-up, and speed techniques.
@@ -83,6 +85,9 @@ The design is in [[file:docs/architecture/README.org][the architecture]].
 4. Count the RTX A4000 stock and its working condition, to size how many appliances and spares it covers.
 5. Send the [[file:docs/hardware.org::*Appliance hardware specification][Appliance hardware specification]] to more appliance vendors for quotes.
 6. Decide whether 0.0.1 ships without a model, as a signed install test, or waits for model encryption, then tag ~v0.0.1~ on the commit the signed bundle was built from.
-7. Implement model encryption, signed licenses and the ~file~ key store, then the ~tpm~ key store, as [[file:docs/architecture/licensing.org::*Licenses][Licenses]] describes.
+7. Finish model encryption and licenses, as [[file:docs/architecture/licensing.org::*Licenses][Licenses]] describes, then build the ~tpm~ key store:
+   - Slice 2: the license format, ~provision~, ~license install~ and ~license show~, and what ~subtle-portal~ needs to sign licenses.
+   - Slice 3: SupSPECT loads the encrypted model, and the service checks the license at start and before each job.
+   - Slice 4: packaging and the guides.
 8. Add automatic cleanup of received and produced images.
 9. Run the SupCT proof of concept as "SupCT Next" describes, and measure whether the target CT scanners send images during reconstruction, because the value of streaming depends on it.
