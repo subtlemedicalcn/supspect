@@ -26,7 +26,7 @@ The release key is an OpenPGP key in two parts:
   Its fingerprint is what machines and the release record name, so it must last for the whole service life of the appliances.
   It stays offline: on an air-gapped machine and in encrypted backups, never on a networked computer.
 - A signing subkey, Ed25519, signs releases.
-  It lives on the signing computer in its own keyring, =~/work/subtleSigningKeys/release/gnupg=, protected by a passphrase, and expires after 2 years.
+  It lives on the signing computer in its own keyring, =~/work/subtleKeys/signing/release/gnupg=, protected by a passphrase, and expires after 2 years.
   The passphrase is in a file readable only by the signing account, so that releases can be signed unattended, by a person or an agent, without anyone typing or seeing it.
   Anyone with that account can therefore sign releases; the 2-year expiry, revocation and the release record limit the damage, and a hardware token, such as a YubiKey, can replace the file later without changing the fingerprint.
 
@@ -77,3 +77,62 @@ Install the newer keyring package by hand first, =sudo dpkg -i debs/subtle-archi
 - A lost signing computer or keyring without a sign of misuse: rotate to a new subkey as above; the old subkey cannot sign once it expires.
 - A copied keyring or passphrase file, or a suspected misuse: revoke the subkey with the primary key, rotate, and tell sites not to install bundles signed after the leak by the old subkey.
 - A compromised primary key: publish =revoke.asc=, create a new key, and have field engineers confirm the new fingerprint on every machine; plan this as a field action.
+
+* Create the license keys
+
+Licenses need two root keys, current and next, and one issuing key.
+Create them once, on an air-gapped computer booted from an Ubuntu live USB, 22.04 or later, on 64-bit Intel or AMD.
+
+1. Build the program with =make build-license-tool= and copy =target/release/subtle-nativecore-license= to a USB drive.
+2. On the air-gapped computer, in the folder that holds the program, create the keys:
+   #+begin_src sh
+   umask 077
+   chmod +x subtle-nativecore-license
+   export SUBTLE_LICENSE_HOME=~/licensing
+   ./subtle-nativecore-license root init --id root-2026
+   ./subtle-nativecore-license root init --id root-next
+   ./subtle-nativecore-license issuing new --id issuing-2026 --root ~/licensing/root/root-2026.key
+   #+end_src
+   The issuing key can sign for 2 years, and the program never overwrites an existing key.
+3. Encrypt the root private keys, which the program writes unencrypted: =gpg -c ~/licensing/root/root-2026.key=, then the same for =root-next.key=.
+   Use a long passphrase and never store it beside the files.
+4. Copy each =.key.gpg= file to two USB drives, keep the two root keys in different places, and check that every copy opens: =gpg -d <file> > /dev/null=.
+5. Copy only =root/root-2026.pub=, =root/root-next.pub= and =issuing/issuing-2026.key= to =~/work/subtleKeys/licensing/= on the signing computer, keeping the =root/= and =issuing/= folders, and set the issuing key to mode 0600.
+   The issuing key is secret; it moves to =subtle-portal='s signing service, the only signer of licenses.
+   The root private keys never go to a networked computer.
+6. Wipe the USB drive that carried the issuing key, and the live system.
+7. Put the two public keys in =ROOT_KEYS= in =crates/native-core/src/license.rs= and release =subtle-native=; until then, release builds refuse every license.
+
+Model keys need no step here: =subtle-nativecore-license model encrypt= creates one for each model version.
+
+* License keys: questions and answers
+
+The license keys are separate from the release key; their design is in [[file:architecture/licensing.org::*Key rotation and revocation][Key rotation and revocation]].
+
+** What are =root-2026.pub= and =root-next.pub= for?
+
+They are the public halves of the current and the next license root key, and are built into =subtle-native= so that an appliance can check that a license comes from Subtle.
+They can only check signatures, not make them, so they are safe to publish.
+
+=root-2026.pub= is the root in use, and every license is checked against it in a chain:
+
+1. The license carries the certificate of the issuing key that signed it.
+2. =root-2026.pub= proves that the root key signed that certificate.
+3. The certificate proves that the issuing key is genuine, and the issuing key's signature proves that the license is.
+
+An appliance trusts the root key, not the issuing key directly, so the issuing key can be replaced without updating any site's software.
+
+=root-next.pub= is the spare, unused until =root-2026.key= is lost, stolen or retired:
+
+- With the spare, installed appliances already trust the next root, so a new issuing key certified by =root-next.key= signs licenses that they accept at once.
+- Without it, every site would need a software update before it accepted a license under a new root, which is slow at offline sites.
+
+If =root-2026.key= is stolen, also reissue every license under the next root and ship a release that removes =root-2026.pub= and adds a new spare.
+Until an appliance gets that release, it still accepts licenses forged with the stolen key.
+
+Keep the two private keys in different places, so that one theft or loss does not take both.
+
+** Who needs the =.pub= files?
+
+Only the build of =subtle-native= needs them.
+=subtle-portal= signs without them, and =subtle-nativecore-license verify license.json --root root-2026.pub= checks a license by hand.
